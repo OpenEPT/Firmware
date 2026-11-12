@@ -42,7 +42,7 @@ static configuration_param_t prvCONFIGURATION_DEFAULTS[] =
 			.name = "DEV_NAME",
 			.value = "Acq Device",
 			.type = CONFIGURATION_PARAM_TYPE_STRING,
-			.readOnly = 1,
+			.readOnly = 0,
 			.defaultValue = 1,
 			.systemParam = 0
 		},
@@ -56,7 +56,7 @@ static configuration_param_t prvCONFIGURATION_DEFAULTS[] =
 		},
 		{
 			.name = "FW_VERSION",
-			.value = "2.2.0",
+			.value = "2.3.0",
 			.type = CONFIGURATION_PARAM_TYPE_STRING,
 			.readOnly = 0,
 			.defaultValue = 1,

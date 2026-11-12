@@ -264,7 +264,7 @@ static void prvCONTROL_SetDeviceName(const char* arguments, uint16_t argumentsLe
 		return;
 	}
 
-	prvCONTROL_PrepareOkResponse(response, responseSize, "", 0);
+	prvCONTROL_PrepareOkResponse(response, responseSize, "OK", 2);
 	LOGGING_Write("Control Service", LOGGING_MSG_TYPE_INFO, "Device name successfully set\r\n");
 }
 
@@ -1468,6 +1468,81 @@ static void prvCONTROL_GetMAC(const char* arguments, uint16_t argumentsLength, c
 
     LOGGING_Write("Control Service", LOGGING_MSG_TYPE_INFO,
                   "MAC address read: %s\r\n", macStr);
+}
+
+static void prvCONTROL_SetNetworkParam(const char* key, const char* logName, const char* arguments, uint16_t argumentsLength, char* response, uint16_t* responseSize)
+{
+	cmparse_value_t value;
+
+	memset(&value, 0, sizeof(cmparse_value_t));
+	if(CMPARSE_GetArgValue(arguments, argumentsLength, "value", &value) != CMPARSE_STATUS_OK)
+	{
+		prvCONTROL_PrepareErrorResponse(response, responseSize);
+		return;
+	}
+
+	if(CONFIGURATION_SetParameter_String(key, value.value, 1000) != CONFIGURATION_STATUS_OK)
+	{
+		prvCONTROL_PrepareErrorResponse(response, responseSize);
+		LOGGING_Write("Control Service", LOGGING_MSG_TYPE_ERROR, "Unable to set %s\r\n", logName);
+		return;
+	}
+
+	prvCONTROL_PrepareOkResponse(response, responseSize, "OK", 2);
+	LOGGING_Write("Control Service", LOGGING_MSG_TYPE_INFO, "%s successfully set\r\n", logName);
+}
+
+static void prvCONTROL_GetNetworkParam(const char* key, char* response, uint16_t* responseSize)
+{
+	char buffer[CONFIGURATION_MAX_PARAM_VALUESIZE];
+	uint8_t def;
+	uint32_t len;
+
+	memset(buffer, 0, sizeof(buffer));
+	if(CONFIGURATION_GetParameter_String(key, buffer, sizeof(buffer), &def) != CONFIGURATION_STATUS_OK)
+	{
+		prvCONTROL_PrepareErrorResponse(response, responseSize);
+		return;
+	}
+
+	len = strlen(buffer);
+	prvCONTROL_PrepareOkResponse(response, responseSize, buffer, len);
+}
+
+static void prvCONTROL_SetIP(const char* arguments, uint16_t argumentsLength, char* response, uint16_t* responseSize)
+{
+	prvCONTROL_SetNetworkParam("IP_ADDRESS", "IP address", arguments, argumentsLength, response, responseSize);
+}
+
+static void prvCONTROL_GetIP(const char* arguments, uint16_t argumentsLength, char* response, uint16_t* responseSize)
+{
+	(void)arguments;
+	(void)argumentsLength;
+	prvCONTROL_GetNetworkParam("IP_ADDRESS", response, responseSize);
+}
+
+static void prvCONTROL_SetNetmask(const char* arguments, uint16_t argumentsLength, char* response, uint16_t* responseSize)
+{
+	prvCONTROL_SetNetworkParam("IP_MASK", "netmask", arguments, argumentsLength, response, responseSize);
+}
+
+static void prvCONTROL_GetNetmask(const char* arguments, uint16_t argumentsLength, char* response, uint16_t* responseSize)
+{
+	(void)arguments;
+	(void)argumentsLength;
+	prvCONTROL_GetNetworkParam("IP_MASK", response, responseSize);
+}
+
+static void prvCONTROL_SetGateway(const char* arguments, uint16_t argumentsLength, char* response, uint16_t* responseSize)
+{
+	prvCONTROL_SetNetworkParam("IP_GATEWAY", "gateway", arguments, argumentsLength, response, responseSize);
+}
+
+static void prvCONTROL_GetGateway(const char* arguments, uint16_t argumentsLength, char* response, uint16_t* responseSize)
+{
+	(void)arguments;
+	(void)argumentsLength;
+	prvCONTROL_GetNetworkParam("IP_GATEWAY", response, responseSize);
 }
 /**
  * @brief	Enable load
@@ -3475,6 +3550,12 @@ control_status_t 	CONTROL_Init(uint32_t initTimeout){
 	CMPARSE_AddCommand("device param gain get",  			prvCONTROL_ParamGainGet);
 
 	CMPARSE_AddCommand("device ipinfo mac get", 			prvCONTROL_GetMAC);
+	CMPARSE_AddCommand("device ipinfo ip get", 				prvCONTROL_GetIP);
+	CMPARSE_AddCommand("device ipinfo ip set", 				prvCONTROL_SetIP);
+	CMPARSE_AddCommand("device ipinfo netmask get", 		prvCONTROL_GetNetmask);
+	CMPARSE_AddCommand("device ipinfo netmask set", 		prvCONTROL_SetNetmask);
+	CMPARSE_AddCommand("device ipinfo gateway get", 		prvCONTROL_GetGateway);
+	CMPARSE_AddCommand("device ipinfo gateway set", 		prvCONTROL_SetGateway);
 	CMPARSE_AddCommand("device hwserial get",  				prvCONTROL_GetHWSerial);
 	CMPARSE_AddCommand("device swserial get",  				prvCONTROL_GetFWVersion);
 

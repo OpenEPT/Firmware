@@ -139,6 +139,13 @@ int32_t ETH_PHY_IO_ReadReg(uint32_t DevAddr, uint32_t RegAddr, uint32_t *pRegVal
 int32_t ETH_PHY_IO_WriteReg(uint32_t DevAddr, uint32_t RegAddr, uint32_t RegVal);
 int32_t ETH_PHY_IO_GetTick(void);
 
+volatile uint32_t ETH_DIAG_rxIrq;
+volatile uint32_t ETH_DIAG_rxFrames;
+volatile uint32_t ETH_DIAG_txReq;
+volatile uint32_t ETH_DIAG_txIrq;
+volatile uint32_t ETH_DIAG_rbu;
+volatile uint32_t ETH_DIAG_tbu;
+
 lan8742_Object_t LAN8742;
 lan8742_IOCtx_t  LAN8742_IOCtx = {ETH_PHY_IO_Init,
                                ETH_PHY_IO_DeInit,
@@ -331,6 +338,7 @@ static err_t low_level_output(struct netif *netif, struct pbuf *p)
 	{
 		if(HAL_ETH_Transmit_IT(&HETH, &TxConfig) == HAL_OK)
 		{
+			ETH_DIAG_txReq++;
 			errval = ERR_OK;
 		}
 		else
@@ -370,6 +378,11 @@ static struct pbuf * low_level_input(struct netif *netif)
 	if(RxAllocStatus == RX_ALLOC_OK)
 	{
 		HAL_ETH_ReadData(&HETH, (void **)&p);
+	}
+
+	if(p != NULL)
+	{
+		ETH_DIAG_rxFrames++;
 	}
 
 	return p;
@@ -598,6 +611,7 @@ void HAL_ETH_MspDeInit(ETH_HandleTypeDef* ethHandle)
   */
 void HAL_ETH_RxCpltCallback(ETH_HandleTypeDef *heth)
 {
+	ETH_DIAG_rxIrq++;
 	osSemaphoreRelease(RxPktSemaphore);
 }
 
@@ -608,6 +622,7 @@ void HAL_ETH_RxCpltCallback(ETH_HandleTypeDef *heth)
   */
 void HAL_ETH_TxCpltCallback(ETH_HandleTypeDef *heth)
 {
+	ETH_DIAG_txIrq++;
 	osSemaphoreRelease(TxPktSemaphore);
 }
 
@@ -620,11 +635,13 @@ void HAL_ETH_ErrorCallback(ETH_HandleTypeDef *heth)
 {
 	if((HAL_ETH_GetDMAError(heth) & ETH_DMACSR_RBU) == ETH_DMACSR_RBU)
 	{
+		ETH_DIAG_rbu++;
 		osSemaphoreRelease(RxPktSemaphore);
 	}
 
 	if((HAL_ETH_GetDMAError(heth) & ETH_DMACSR_TBU) == ETH_DMACSR_TBU)
 	{
+		ETH_DIAG_tbu++;
 		osSemaphoreRelease(TxPktSemaphore);
 	}
 }

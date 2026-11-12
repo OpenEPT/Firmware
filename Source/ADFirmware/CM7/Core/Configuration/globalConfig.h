@@ -217,7 +217,7 @@
 #define CONF_NETWORK_TASK_PRIO                  3           /*!< Network task priority */
 #define CONF_NETWORK_TASK_STACK_SIZE            1024        /*!< Network task stack size */
 
-#define CONF_NETWORK_DEVICE_MAC_ADDRESS         "00:11:22:33:44:55" /*!< Default MAC address */
+#define CONF_NETWORK_DEVICE_MAC_ADDRESS         "22:11:00:33:44:55" /*!< Default MAC address */
 #define CONF_NETWORK_DEVICE_IP_ADDRESS          "192.168.1.111" /*!< Default IP address */
 #define CONF_NETWORK_DEVICE_IP_MASK             "255.255.255.0" /*!< Default IP mask */
 #define CONF_NETWORK_DEVICE_IP_GW               "192.168.1.1" /*!< Default gateway address */
