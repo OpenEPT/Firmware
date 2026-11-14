@@ -41,6 +41,7 @@
 
 #define CONTROL_RESPONSE_OK_STATUS_MSG			CONF_CONTROL_RESPONSE_OK_STATUS_MSG		/*!< Default OK response message */
 #define CONTROL_RESPONSE_ERROR_STATUS_MSG		CONF_CONTROL_RESPONSE_ERROR_STATUS_MSG	/*!< Default ERROR response message */
+#define CONTROL_LOG_PING						CONF_CONTROL_LOG_PING					/*!< Enable/disable logging of the periodic ping command */
 
 #define CONTROL_STATUS_LINK_MAX_NO				CONF_CONTROL_STATUS_LINK_MAX_NO		/*!< MAX Number of status links */
 #define CONTROL_STATUS_LINK_TASK_NAME			CONF_CONTROL_STATUS_LINK_TASK_NAME	/*!< Status link task name */
@@ -96,7 +97,9 @@ typedef struct{
 typedef enum
 {
 	CONTROL_STATUS_MESSAGE_TYPE_INFO = 0,
-	CONTROL_STATUS_MESSAGE_TYPE_ACTION
+	CONTROL_STATUS_MESSAGE_TYPE_ACTION,
+	CONTROL_STATUS_MESSAGE_TYPE_REINIT,
+	CONTROL_STATUS_MESSAGE_TYPE_SHUTDOWN
 }contol_status_message_type_t;
 /**
  * @}
@@ -135,6 +138,18 @@ control_status_t 	CONTROL_LinkClosed();
  * @retval	::control_status_t
  */
 control_status_t 	CONTROL_StatusLinkCreate(control_status_link_instance_t* statusLinkInstance, control_status_link_ip_info_t statusServerIp, uint32_t timeout);
+/**
+ * @brief	Reset all status links to the pre-connection state
+ *
+ * 			Parks every created status link task: the underlying TCP connection to
+ * 			the status server is closed and the active status link count is reset to
+ * 			zero, while the tasks themselves are kept for reuse on the next
+ * 			::CONTROL_StatusLinkCreate call.
+ *
+ * @param	timeout: timeout value to wait for each link to be parked
+ * @retval	::control_status_t
+ */
+control_status_t 	CONTROL_StatusLinkReset(uint32_t timeout);
 /**
  * @brief	Send status message over control link
  *

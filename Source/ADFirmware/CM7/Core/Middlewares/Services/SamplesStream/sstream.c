@@ -108,6 +108,7 @@ typedef struct
     sstream_control_data_t      controlInfo[CONF_SSTREAM_CONNECTIONS_MAX_NO];  /**< Array of control data for each connection */
     sstream_stream_data_t       streamInfo[CONF_SSTREAM_CONNECTIONS_MAX_NO];   /**< Array of stream data for each connection */
     uint32_t                    activeConnectionsNo;                           /**< Number of active connections */
+    uint32_t                    channelsCreated;                               /**< Number of channels whose tasks were ever created (for reuse) */
     sstream_acquistion_state_changed_callback asccb;                           /**< Acquisition state change callback */
 }sstream_data_t;
 
@@ -278,9 +279,11 @@ static void prvSSTREAM_StreamTaskFunc(void* pvParam)
 
 			xSemaphoreGive(connectionData->guard);
 
-			//if(testPacketcounter & 0x05){
-			error = udp_send(pcb, p);
-			//}
+			IP4_ADDR(&dest, connectionData->connectionInfo.serverIp[0],
+					connectionData->connectionInfo.serverIp[1],
+					connectionData->connectionInfo.serverIp[2],
+					connectionData->connectionInfo.serverIp[3]);
+			error = udp_sendto(pcb, p, &dest, connectionData->connectionInfo.serverport);
 			testPacketcounter += 1;
 
 			if(error != ERR_OK)
@@ -766,6 +769,26 @@ sstream_status_t			SSTREAM_CreateChannel(sstream_connection_info* connectionHand
 	if(prvSSTREAM_DATA.activeConnectionsNo > SSTREAM_CONNECTIONS_MAX_NO) return SSTREAM_STATUS_ERROR;
 
 	uint32_t currentId = prvSSTREAM_DATA.activeConnectionsNo;
+
+	if(currentId < prvSSTREAM_DATA.channelsCreated)
+	{
+		/* Channel tasks/semaphores already exist from an earlier connection -> reuse them.
+		   Only the connection endpoint (IP/port) is refreshed; the stream task re-reads it. */
+		memcpy(&prvSSTREAM_DATA.streamInfo[currentId].connectionInfo, connectionHandler, sizeof(sstream_connection_info));
+		prvSSTREAM_DATA.controlInfo[currentId].id = currentId;
+		prvSSTREAM_DATA.streamInfo[currentId].id = currentId;
+		prvSSTREAM_DATA.streamInfo[currentId].connectionInfo.id = currentId;
+		prvSSTREAM_DATA.activeConnectionsNo += 1;
+
+		system_rgb_value_t rgbReuse;
+		rgbReuse.red = 0;
+		rgbReuse.green = 50;
+		rgbReuse.blue = 0;
+		SYSTEM_SetRGB(rgbReuse);
+
+		return SSTREAM_STATUS_OK;
+	}
+
 	prvSSTREAM_DATA.controlInfo[currentId].id = currentId;
 	prvSSTREAM_DATA.streamInfo[currentId].id = currentId;
 	memcpy(&prvSSTREAM_DATA.streamInfo[currentId].connectionInfo, connectionHandler,  sizeof(sstream_connection_info));
@@ -811,6 +834,7 @@ sstream_status_t			SSTREAM_CreateChannel(sstream_connection_info* connectionHand
 
 	prvSSTREAM_DATA.streamInfo[currentId].connectionInfo.id = currentId;
 	prvSSTREAM_DATA.activeConnectionsNo += 1;
+	prvSSTREAM_DATA.channelsCreated += 1;
 	return SSTREAM_STATUS_OK;
 }
 sstream_status_t				SSTREAM_GetConnectionByIP(sstream_connection_info* connectionHandler, uint8_t ip[4], uint16_t port)
@@ -903,6 +927,37 @@ sstream_status_t				SSTREAM_Stop(sstream_connection_info* connectionHandler, uin
 	/* Wait until configuration is applied*/
 	if(xSemaphoreTake(prvSSTREAM_DATA.controlInfo[connectionHandler->id].initSig,
 			pdMS_TO_TICKS(timeout)) != pdTRUE) return SSTREAM_STATUS_ERROR;
+	return SSTREAM_STATUS_OK;
+}
+
+sstream_status_t				SSTREAM_StopAll(uint32_t timeout)
+{
+	sstream_connection_info* connectionHandler;
+
+	for(uint32_t id = 0; id < CONF_SSTREAM_CONNECTIONS_MAX_NO; id++)
+	{
+		if(SSTREAM_GetConnectionByID(&connectionHandler, id) != SSTREAM_STATUS_OK) continue;
+
+		if(SSTREAM_GetAcquisitionState(connectionHandler, timeout) == SSTREAM_ACQUISITION_STATE_ACTIVE)
+		{
+			SSTREAM_Stop(connectionHandler, timeout);
+		}
+	}
+
+	return SSTREAM_STATUS_OK;
+}
+
+sstream_status_t				SSTREAM_Reset(uint32_t timeout)
+{
+	SSTREAM_StopAll(timeout);
+
+	if(prvSSTREAM_PACKET_QUEUE != NULL)
+	{
+		xQueueReset(prvSSTREAM_PACKET_QUEUE);
+	}
+
+	prvSSTREAM_DATA.activeConnectionsNo = 0;
+
 	return SSTREAM_STATUS_OK;
 }
 sstream_status_t				SSTREAM_SetResolution(sstream_connection_info* connectionHandler, sstream_adc_resolution_t resolution, uint32_t timeout)

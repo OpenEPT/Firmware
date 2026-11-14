@@ -61,7 +61,9 @@ typedef struct
 	uint16_t			responseBufferSize;
 	control_state_t		state;
 	uint32_t			disconnectionCounter;
+	uint8_t				explicitClose;
 	uint32_t			numberOfStatusLinks;
+	uint32_t			statusLinksCreated;
 	uint16_t 			serverPort;
 }control_data_t;
 
@@ -73,6 +75,7 @@ typedef struct
 	QueueHandle_t			messageQueue;
 	control_state_t			state;
 	control_link_state_t	linkState;
+	control_status_link_ip_info_t	ipInfo;
 	char					messageBuffer[CONTROL_BUFFER_SIZE];
 	uint32_t				messageBufferSize;
 }control_status_link_data_t;
@@ -1543,6 +1546,41 @@ static void prvCONTROL_GetGateway(const char* arguments, uint16_t argumentsLengt
 	(void)arguments;
 	(void)argumentsLength;
 	prvCONTROL_GetNetworkParam("IP_GATEWAY", response, responseSize);
+}
+
+static void prvCONTROL_HandleDisconnect(void)
+{
+	SSTREAM_Reset(1000);
+	CONTROL_StatusLinkReset(1000);
+	LOAD_SetDACStatus(LOAD_DAC_STATUS_INACTIVE, 1000);
+	LOAD_SetState(LOAD_STATE_DISABLE, 1000);
+	LOGGING_Write("Control Service", LOGGING_MSG_TYPE_WARNING, "Link broken: streams stopped, status link parked, load and DAC disabled, session kept\r\n");
+}
+
+static void prvCONTROL_FullReset(void)
+{
+	SSTREAM_Reset(1000);
+	CONTROL_StatusLinkReset(1000);
+	LOAD_SetDACStatus(LOAD_DAC_STATUS_INACTIVE, 1000);
+	LOAD_SetState(LOAD_STATE_DISABLE, 1000);
+	SYSTEM_SetLinkStatus(SYSTEM_LINK_STATUS_UP);
+	LOGGING_Write("Control Service", LOGGING_MSG_TYPE_WARNING, "Connection closed by client: full reset done, next connection starts clean\r\n");
+}
+
+static void prvCONTROL_ConnectionClose(const char* arguments, uint16_t argumentsLength, char* response, uint16_t* responseSize)
+{
+	(void)arguments;
+	(void)argumentsLength;
+	prvCONTROL_DATA.explicitClose = 1;
+	prvCONTROL_PrepareOkResponse(response, responseSize, "OK", 2);
+	LOGGING_Write("Control Service", LOGGING_MSG_TYPE_INFO, "Connection close requested by client\r\n");
+}
+
+static void prvCONTROL_Ping(const char* arguments, uint16_t argumentsLength, char* response, uint16_t* responseSize)
+{
+	(void)arguments;
+	(void)argumentsLength;
+	prvCONTROL_PrepareOkResponse(response, responseSize, "OK", 2);
 }
 /**
  * @brief	Enable load
@@ -3242,6 +3280,7 @@ static void prvCONTROL_TaskFunc(void* pvParameter)
 			}
 
 			prvCONTROL_DATA.disconnectionCounter = 0;
+			prvCONTROL_DATA.explicitClose = 0;
 
 			if(xSemaphoreGive(prvCONTROL_DATA.guard) != pdPASS)
 			{
@@ -3261,6 +3300,18 @@ static void prvCONTROL_TaskFunc(void* pvParameter)
 				close(newconn);
 				break;
 			}
+
+			{
+				int keepAlive = 1;
+				int keepIdle = 2;
+				int keepIntvl = 1;
+				int keepCnt = 3;
+				setsockopt(newconn, SOL_SOCKET, SO_KEEPALIVE, &keepAlive, sizeof(keepAlive));
+				setsockopt(newconn, IPPROTO_TCP, TCP_KEEPIDLE, &keepIdle, sizeof(keepIdle));
+				setsockopt(newconn, IPPROTO_TCP, TCP_KEEPINTVL, &keepIntvl, sizeof(keepIntvl));
+				setsockopt(newconn, IPPROTO_TCP, TCP_KEEPCNT, &keepCnt, sizeof(keepCnt));
+			}
+
 			while(1){
 				err = read(newconn, prvCONTROL_DATA.requestBuffer, CONTROL_BUFFER_SIZE);
 				if(err == 0){
@@ -3284,7 +3335,14 @@ static void prvCONTROL_TaskFunc(void* pvParameter)
 						break;
 					}
 					if(tmpval != 0) break;
-					else continue;
+
+					int soError = 0;
+					socklen_t soLen = sizeof(soError);
+					if(getsockopt(newconn, SOL_SOCKET, SO_ERROR, &soError, &soLen) == 0 && soError != 0)
+					{
+						break;
+					}
+					continue;
 				}
 				if(CMPARSE_Execute(prvCONTROL_DATA.requestBuffer, prvCONTROL_DATA.responseBuffer, &prvCONTROL_DATA.responseBufferSize) != CMPARSE_STATUS_OK)
 				{
@@ -3294,8 +3352,13 @@ static void prvCONTROL_TaskFunc(void* pvParameter)
 				}
 				else
 				{
-					LOGGING_Write("Control Service", LOGGING_MSG_TYPE_INFO, "Control message:%s\r\n", prvCONTROL_DATA.requestBuffer);
-					LOGGING_Write("Control Service", LOGGING_MSG_TYPE_INFO, "Response:       %s", prvCONTROL_DATA.responseBuffer);
+#if (CONTROL_LOG_PING == 0)
+					if(strstr(prvCONTROL_DATA.requestBuffer, "device ping") == NULL)
+#endif
+					{
+						LOGGING_Write("Control Service", LOGGING_MSG_TYPE_INFO, "Control message:%s\r\n", prvCONTROL_DATA.requestBuffer);
+						LOGGING_Write("Control Service", LOGGING_MSG_TYPE_INFO, "Response:       %s", prvCONTROL_DATA.responseBuffer);
+					}
 				}
 				err = write(newconn, prvCONTROL_DATA.responseBuffer, prvCONTROL_DATA.responseBufferSize);
 				if(err < 0)
@@ -3308,6 +3371,14 @@ static void prvCONTROL_TaskFunc(void* pvParameter)
 				prvCONTROL_DATA.responseBufferSize = 0;
 			}
 			LOGGING_Write("Control Service", LOGGING_MSG_TYPE_WARNING,  "Connection closed\r\n");
+			if(prvCONTROL_DATA.explicitClose != 0)
+			{
+				prvCONTROL_FullReset();
+			}
+			else
+			{
+				prvCONTROL_HandleDisconnect();
+			}
 			close(newconn);
 			break;
 		case CONTROL_STATE_ERROR:
@@ -3327,86 +3398,121 @@ static void prvCONTROL_StatusLinkTaskFunc(void* pvParameter)
 {
 	control_status_link_instance_t linkInstance;
 	control_status_message_t message;
+	uint32_t		id;
 	memset(&message, 0, sizeof(control_status_message_t));
 	memcpy(&linkInstance, pvParameter, sizeof(control_status_link_instance_t));
-    struct netconn *conn;
+	id = linkInstance.linkInstanceNo;
+    struct netconn *conn = NULL;
     err_t 			connect_err;
 	ip_addr_t 		remote_ip;
 
 	for(;;){
-		switch(prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].state)
+		switch(prvCONTROL_STATUS_LINK_DATA[id].state)
 		{
 		case CONTROL_STATE_INIT:
 
+			if(conn != NULL)
+			{
+				netconn_close(conn);
+				netconn_delete(conn);
+				conn = NULL;
+			}
+
 			conn = netconn_new(NETCONN_TCP);
 
-			IP_ADDR4(&remote_ip, linkInstance.ipInfo.ip[0], linkInstance.ipInfo.ip[1], linkInstance.ipInfo.ip[2], linkInstance.ipInfo.ip[3]);
+			IP_ADDR4(&remote_ip, prvCONTROL_STATUS_LINK_DATA[id].ipInfo.ip[0], prvCONTROL_STATUS_LINK_DATA[id].ipInfo.ip[1], prvCONTROL_STATUS_LINK_DATA[id].ipInfo.ip[2], prvCONTROL_STATUS_LINK_DATA[id].ipInfo.ip[3]);
 
 			LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_INFO,  "Try to create status link connection with server:\r\n");
 			LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_INFO,  "Server IP: %d.%d.%d.%d\r\n",
-					linkInstance.ipInfo.ip[0],
-					linkInstance.ipInfo.ip[1],
-					linkInstance.ipInfo.ip[2],
-					linkInstance.ipInfo.ip[3]);
-			LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_INFO,  "Server Port: %d\r\n",linkInstance.ipInfo.portNo);
+					prvCONTROL_STATUS_LINK_DATA[id].ipInfo.ip[0],
+					prvCONTROL_STATUS_LINK_DATA[id].ipInfo.ip[1],
+					prvCONTROL_STATUS_LINK_DATA[id].ipInfo.ip[2],
+					prvCONTROL_STATUS_LINK_DATA[id].ipInfo.ip[3]);
+			LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_INFO,  "Server Port: %d\r\n",prvCONTROL_STATUS_LINK_DATA[id].ipInfo.portNo);
 
-			connect_err = netconn_connect(conn, &remote_ip, linkInstance.ipInfo.portNo);
+			connect_err = netconn_connect(conn, &remote_ip, prvCONTROL_STATUS_LINK_DATA[id].ipInfo.portNo);
 
 			if(connect_err != ERR_OK)
 			{
 				LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_ERROR,  "There is a problem to connect to status link server\r\n");
-				prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].state = CONTROL_STATE_ERROR;
+				netconn_delete(conn);
+				conn = NULL;
+				prvCONTROL_STATUS_LINK_DATA[id].linkState = CONTROL_LINK_STATE_DOWN;
+				prvCONTROL_STATUS_LINK_DATA[id].state = CONTROL_STATE_SERVICE;
+				xSemaphoreGive(prvCONTROL_STATUS_LINK_DATA[id].initSig);
 				break;
 			}
 
 			LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_INFO,  "Device is successfully connected to status link server\r\n");
-			prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].linkState = CONTROL_LINK_STATE_UP;
-
-			if(xSemaphoreGive(prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].initSig) != pdTRUE)
-			{
-				LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_ERROR,  "There is a problem with init semaphore\r\n");
-				prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].state = CONTROL_STATE_ERROR;
-				break;
-			}
-
-			LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_INFO,  "Status link with id %d sucesfully created\r\n");
-			prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].state = CONTROL_STATE_SERVICE;
-			prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].linkState = CONTROL_LINK_STATE_UP;
+			prvCONTROL_STATUS_LINK_DATA[id].linkState = CONTROL_LINK_STATE_UP;
+			prvCONTROL_STATUS_LINK_DATA[id].state = CONTROL_STATE_SERVICE;
+			xSemaphoreGive(prvCONTROL_STATUS_LINK_DATA[id].initSig);
 			break;
 		case CONTROL_STATE_SERVICE:
-			if(xQueueReceive(prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].messageQueue, &message, portMAX_DELAY) != pdPASS)
+			if(xQueueReceive(prvCONTROL_STATUS_LINK_DATA[id].messageQueue, &message, portMAX_DELAY) != pdPASS)
 			{
 				LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_ERROR,  "Unable to read status message queue\r\n");
-				prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].state = CONTROL_STATE_ERROR;
 				break;
 			}
+
+			if(message.type == CONTROL_STATUS_MESSAGE_TYPE_REINIT)
+			{
+				prvCONTROL_STATUS_LINK_DATA[id].linkState = CONTROL_LINK_STATE_DOWN;
+				prvCONTROL_STATUS_LINK_DATA[id].state = CONTROL_STATE_INIT;
+				memset(&message, 0, sizeof(control_status_message_t));
+				break;
+			}
+
+			if(message.type == CONTROL_STATUS_MESSAGE_TYPE_SHUTDOWN)
+			{
+				if(conn != NULL)
+				{
+					netconn_close(conn);
+					netconn_delete(conn);
+					conn = NULL;
+				}
+				prvCONTROL_STATUS_LINK_DATA[id].linkState = CONTROL_LINK_STATE_DOWN;
+				memset(&message, 0, sizeof(control_status_message_t));
+				xSemaphoreGive(prvCONTROL_STATUS_LINK_DATA[id].initSig);
+				break;
+			}
+
+			if(prvCONTROL_STATUS_LINK_DATA[id].linkState != CONTROL_LINK_STATE_UP || conn == NULL)
+			{
+				memset(&message, 0, sizeof(control_status_message_t));
+				break;
+			}
+
 			switch(message.type)
 			{
 			case CONTROL_STATUS_MESSAGE_TYPE_ACTION:
-				prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].messageBuffer[0] = 1;
-				prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].messageBufferSize += 1;
+				prvCONTROL_STATUS_LINK_DATA[id].messageBuffer[0] = 1;
+				prvCONTROL_STATUS_LINK_DATA[id].messageBufferSize += 1;
 				break;
 			case CONTROL_STATUS_MESSAGE_TYPE_INFO:
-				prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].messageBuffer[0] = 0;
-				prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].messageBufferSize += 1;
+				prvCONTROL_STATUS_LINK_DATA[id].messageBuffer[0] = 0;
+				prvCONTROL_STATUS_LINK_DATA[id].messageBufferSize += 1;
+				break;
+			default:
 				break;
 			}
-			memcpy(&prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].messageBuffer[1], message.message, message.messageSize);
-			prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].messageBufferSize += message.messageSize;
+			memcpy(&prvCONTROL_STATUS_LINK_DATA[id].messageBuffer[1], message.message, message.messageSize);
+			prvCONTROL_STATUS_LINK_DATA[id].messageBufferSize += message.messageSize;
 			if(netconn_write(conn,
-					prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].messageBuffer,
-					prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].messageBufferSize,
+					prvCONTROL_STATUS_LINK_DATA[id].messageBuffer,
+					prvCONTROL_STATUS_LINK_DATA[id].messageBufferSize,
 					NETCONN_COPY) != ERR_OK)
 			{
 				LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_WARNING,  "Unable to send status message\r\n");
+				prvCONTROL_STATUS_LINK_DATA[id].linkState = CONTROL_LINK_STATE_DOWN;
 			}
 			else
 			{
 				LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_INFO,  "Status message successfully sent\r\n");
 			}
 			memset(&message, 0, sizeof(control_status_message_t));
-			memset(prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].messageBuffer, 0, CONTROL_BUFFER_SIZE);
-			prvCONTROL_STATUS_LINK_DATA[linkInstance.linkInstanceNo].messageBufferSize = 0;
+			memset(prvCONTROL_STATUS_LINK_DATA[id].messageBuffer, 0, CONTROL_BUFFER_SIZE);
+			prvCONTROL_STATUS_LINK_DATA[id].messageBufferSize = 0;
 			break;
 		case CONTROL_STATE_ERROR:
 			SYSTEM_ReportError(SYSTEM_ERROR_LEVEL_LOW);
@@ -3434,6 +3540,8 @@ control_status_t 	CONTROL_Init(uint32_t initTimeout){
 
 	prvCONTROL_DATA.disconnectionCounter = 0;
 	prvCONTROL_DATA.numberOfStatusLinks  = 0;
+	prvCONTROL_DATA.statusLinksCreated   = 0;
+	prvCONTROL_DATA.explicitClose        = 0;
 
 	if(prvCONTROL_DATA.guard == NULL) return CONTROL_STATUS_ERROR;
 
@@ -3560,6 +3668,8 @@ control_status_t 	CONTROL_Init(uint32_t initTimeout){
 	CMPARSE_AddCommand("device swserial get",  				prvCONTROL_GetFWVersion);
 
 	CMPARSE_AddCommand("device param store",  				prvCONTROL_ParamStore);
+	CMPARSE_AddCommand("device connection close",  			prvCONTROL_ConnectionClose);
+	CMPARSE_AddCommand("device ping",  						prvCONTROL_Ping);
 
 
 	return CONTROL_STATUS_OK;
@@ -3584,41 +3694,88 @@ control_status_t 	CONTROL_LinkClosed()
 
 control_status_t 	CONTROL_StatusLinkCreate(control_status_link_instance_t* statusLinkInstance, control_status_link_ip_info_t statusServerIp, uint32_t timeout)
 {
-	if(prvCONTROL_DATA.numberOfStatusLinks > CONF_CONTROL_STATUS_LINK_MAX_NO) return CONTROL_STATUS_ERROR;
-	statusLinkInstance->linkInstanceNo = prvCONTROL_DATA.numberOfStatusLinks;
+	uint32_t id = prvCONTROL_DATA.numberOfStatusLinks;
+
+	if(id >= CONF_CONTROL_STATUS_LINK_MAX_NO) return CONTROL_STATUS_ERROR;
+
+	statusLinkInstance->linkInstanceNo = id;
 	memcpy(&statusLinkInstance->ipInfo, &statusServerIp, sizeof(control_status_link_ip_info_t));
+	memcpy(&prvCONTROL_STATUS_LINK_DATA[id].ipInfo, &statusServerIp, sizeof(control_status_link_ip_info_t));
 
-	prvCONTROL_STATUS_LINK_DATA[statusLinkInstance->linkInstanceNo].initSig = xSemaphoreCreateBinary();
+	if(id < prvCONTROL_DATA.statusLinksCreated)
+	{
+		control_status_message_t reinit;
+		memset(&reinit, 0, sizeof(control_status_message_t));
+		reinit.type = CONTROL_STATUS_MESSAGE_TYPE_REINIT;
 
-	if(prvCONTROL_STATUS_LINK_DATA[statusLinkInstance->linkInstanceNo].initSig == NULL) return CONTROL_STATUS_ERROR;
+		xSemaphoreTake(prvCONTROL_STATUS_LINK_DATA[id].initSig, 0);
 
-	prvCONTROL_STATUS_LINK_DATA[statusLinkInstance->linkInstanceNo].guard = xSemaphoreCreateMutex();
+		if(xQueueSend(prvCONTROL_STATUS_LINK_DATA[id].messageQueue, &reinit, timeout) != pdPASS) return CONTROL_STATUS_ERROR;
 
-	if(prvCONTROL_STATUS_LINK_DATA[statusLinkInstance->linkInstanceNo].guard == NULL) return CONTROL_STATUS_ERROR;
+		if(xSemaphoreTake(prvCONTROL_STATUS_LINK_DATA[id].initSig, timeout) != pdPASS) return CONTROL_STATUS_ERROR;
 
-	prvCONTROL_STATUS_LINK_DATA[statusLinkInstance->linkInstanceNo].messageQueue =
+		if(prvCONTROL_STATUS_LINK_DATA[id].linkState != CONTROL_LINK_STATE_UP) return CONTROL_STATUS_ERROR;
+
+		prvCONTROL_DATA.numberOfStatusLinks += 1;
+
+		return CONTROL_STATUS_OK;
+	}
+
+	prvCONTROL_STATUS_LINK_DATA[id].initSig = xSemaphoreCreateBinary();
+
+	if(prvCONTROL_STATUS_LINK_DATA[id].initSig == NULL) return CONTROL_STATUS_ERROR;
+
+	prvCONTROL_STATUS_LINK_DATA[id].guard = xSemaphoreCreateMutex();
+
+	if(prvCONTROL_STATUS_LINK_DATA[id].guard == NULL) return CONTROL_STATUS_ERROR;
+
+	prvCONTROL_STATUS_LINK_DATA[id].messageQueue =
 			xQueueCreate(CONTROL_STATUS_LINK_MESSAGES_MAX_NO, sizeof(control_status_message_t));
 
-	if(prvCONTROL_STATUS_LINK_DATA[statusLinkInstance->linkInstanceNo].messageQueue == NULL) return CONTROL_STATUS_ERROR;
+	if(prvCONTROL_STATUS_LINK_DATA[id].messageQueue == NULL) return CONTROL_STATUS_ERROR;
 
-	prvCONTROL_STATUS_LINK_DATA[statusLinkInstance->linkInstanceNo].state = CONTROL_STATE_INIT;
-	prvCONTROL_STATUS_LINK_DATA[statusLinkInstance->linkInstanceNo].linkState = CONTROL_LINK_STATE_DOWN;
+	prvCONTROL_STATUS_LINK_DATA[id].state = CONTROL_STATE_INIT;
+	prvCONTROL_STATUS_LINK_DATA[id].linkState = CONTROL_LINK_STATE_DOWN;
 
 	if(xTaskCreate(prvCONTROL_StatusLinkTaskFunc,
 				CONTROL_STATUS_LINK_TASK_NAME,
 				CONTROL_STATUS_LINK_TASK_STACK,
 				statusLinkInstance,
 				CONTROL_STATUS_LINK_TASK_PRIO,
-				&prvCONTROL_STATUS_LINK_DATA[prvCONTROL_DATA.numberOfStatusLinks].taskHandle) != pdPASS) return CONTROL_STATUS_ERROR;
+				&prvCONTROL_STATUS_LINK_DATA[id].taskHandle) != pdPASS) return CONTROL_STATUS_ERROR;
 
-	if(xSemaphoreTake(prvCONTROL_STATUS_LINK_DATA[statusLinkInstance->linkInstanceNo].initSig, timeout) != pdPASS) return CONTROL_STATUS_ERROR;
+	prvCONTROL_DATA.statusLinksCreated += 1;
 
-	if(prvCONTROL_STATUS_LINK_DATA[statusLinkInstance->linkInstanceNo].linkState != CONTROL_LINK_STATE_UP) return CONTROL_STATUS_ERROR;
+	if(xSemaphoreTake(prvCONTROL_STATUS_LINK_DATA[id].initSig, timeout) != pdPASS) return CONTROL_STATUS_ERROR;
+
+	if(prvCONTROL_STATUS_LINK_DATA[id].linkState != CONTROL_LINK_STATE_UP) return CONTROL_STATUS_ERROR;
 
 	prvCONTROL_DATA.numberOfStatusLinks += 1;
 
 	return CONTROL_STATUS_OK;
 
+}
+
+control_status_t 	CONTROL_StatusLinkReset(uint32_t timeout)
+{
+	uint32_t i;
+	control_status_message_t shutdown;
+
+	for(i = 0; i < prvCONTROL_DATA.statusLinksCreated; i++)
+	{
+		memset(&shutdown, 0, sizeof(control_status_message_t));
+		shutdown.type = CONTROL_STATUS_MESSAGE_TYPE_SHUTDOWN;
+
+		xSemaphoreTake(prvCONTROL_STATUS_LINK_DATA[i].initSig, 0);
+
+		if(xQueueSend(prvCONTROL_STATUS_LINK_DATA[i].messageQueue, &shutdown, timeout) != pdPASS) continue;
+
+		xSemaphoreTake(prvCONTROL_STATUS_LINK_DATA[i].initSig, timeout);
+	}
+
+	prvCONTROL_DATA.numberOfStatusLinks = 0;
+
+	return CONTROL_STATUS_OK;
 }
 
 control_status_t 	CONTROL_StatusLinkSendMessage(const char* message, contol_status_message_type_t type, uint32_t timeout)

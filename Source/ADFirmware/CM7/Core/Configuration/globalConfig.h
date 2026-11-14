@@ -274,6 +274,7 @@
 
 #define CONF_CONTROL_RESPONSE_OK_STATUS_MSG     "OK"        /*!< Control OK response string */
 #define CONF_CONTROL_RESPONSE_ERROR_STATUS_MSG  "ERROR"     /*!< Control ERROR response string */
+#define CONF_CONTROL_LOG_PING                   0           /*!< Enable/disable logging of the periodic "device ping" keepalive command */
 
 #define CONF_CONTROL_STATUS_LINK_MAX_NO         3           /*!< Maximum number of status links */
 
