@@ -52,6 +52,9 @@
 #define DPCONTROL_MASK_SET_OV_VALUE            0x00000040 /**< Set Over Voltage Protection On value */
 #define DPCONTROL_MASK_SET_UV_VALUE            0x00000080 /**< Set Under Voltage Protection On value */
 #define DPCONTROL_MASK_SET_OC_VALUE            0x00000100 /**< Set Over Current Protection On value */
+#define DPCONTROL_MASK_GET_UV_STATE            0x00000200 /**< Refresh Under-voltage protection state from pin */
+#define DPCONTROL_MASK_GET_OV_STATE            0x00000400 /**< Refresh Over-voltage protection state from pin */
+#define DPCONTROL_MASK_GET_OC_STATE            0x00000800 /**< Refresh Over-current protection state from pin */
 /**
  * @}
  */
@@ -483,6 +486,48 @@ static void prvDPCONTROL_TaskFunc(void* pvParameters)
             }
 
             /**********************************************************************
+             * PROTECTION STATE REFRESH (explicit read from pin)
+             **********************************************************************/
+            if(value & DPCONTROL_MASK_GET_UV_STATE)
+            {
+                drv_gpio_pin_state_t pinState = DRV_GPIO_Pin_ReadState(CONF_DPCONTROL_UV_PORT, CONF_DPCONTROL_UV_PIN);
+
+                if(xSemaphoreTake(prvDPCONTROL_DATA.guard, portMAX_DELAY) == pdTRUE)
+                {
+                    prvDPCONTROL_DATA.underVoltage = (dpcontrol_protection_state_t)pinState;
+                    xSemaphoreGive(prvDPCONTROL_DATA.guard);
+                }
+
+                xSemaphoreGive(prvDPCONTROL_DATA.initSig);
+            }
+
+            if(value & DPCONTROL_MASK_GET_OV_STATE)
+            {
+                drv_gpio_pin_state_t pinState = DRV_GPIO_Pin_ReadState(CONF_DPCONTROL_OV_PORT, CONF_DPCONTROL_OV_PIN);
+
+                if(xSemaphoreTake(prvDPCONTROL_DATA.guard, portMAX_DELAY) == pdTRUE)
+                {
+                    prvDPCONTROL_DATA.overVoltage = (dpcontrol_protection_state_t)pinState;
+                    xSemaphoreGive(prvDPCONTROL_DATA.guard);
+                }
+
+                xSemaphoreGive(prvDPCONTROL_DATA.initSig);
+            }
+
+            if(value & DPCONTROL_MASK_GET_OC_STATE)
+            {
+                drv_gpio_pin_state_t pinState = DRV_GPIO_Pin_ReadState(CONF_DPCONTROL_OC_PORT, CONF_DPCONTROL_OC_PIN);
+
+                if(xSemaphoreTake(prvDPCONTROL_DATA.guard, portMAX_DELAY) == pdTRUE)
+                {
+                    prvDPCONTROL_DATA.overCurrent = (dpcontrol_protection_state_t)pinState;
+                    xSemaphoreGive(prvDPCONTROL_DATA.guard);
+                }
+
+                xSemaphoreGive(prvDPCONTROL_DATA.initSig);
+            }
+
+            /**********************************************************************
              * PROTECTION THRESHOLD CONTROL
              **********************************************************************/
             if(value & DPCONTROL_MASK_SET_OV_VALUE)
@@ -713,6 +758,10 @@ dpcontrol_status_t DPCONTROL_GetUVoltageState(dpcontrol_protection_state_t* stat
 {
     if(state == NULL) return DPCONTROL_STATUS_ERROR;
 
+    if(xTaskNotify(prvDPCONTROL_DATA.taskHandle, DPCONTROL_MASK_GET_UV_STATE, eSetBits) != pdTRUE) return DPCONTROL_STATUS_ERROR;
+
+    if(xSemaphoreTake(prvDPCONTROL_DATA.initSig, pdMS_TO_TICKS(timeout)) != pdPASS) return DPCONTROL_STATUS_ERROR;
+
     if(xSemaphoreTake(prvDPCONTROL_DATA.guard, pdMS_TO_TICKS(timeout)) != pdTRUE) return DPCONTROL_STATUS_ERROR;
 
     *state = prvDPCONTROL_DATA.underVoltage;
@@ -733,6 +782,10 @@ dpcontrol_status_t DPCONTROL_GetOVoltageState(dpcontrol_protection_state_t* stat
 {
     if(state == NULL) return DPCONTROL_STATUS_ERROR;
 
+    if(xTaskNotify(prvDPCONTROL_DATA.taskHandle, DPCONTROL_MASK_GET_OV_STATE, eSetBits) != pdTRUE) return DPCONTROL_STATUS_ERROR;
+
+    if(xSemaphoreTake(prvDPCONTROL_DATA.initSig, pdMS_TO_TICKS(timeout)) != pdPASS) return DPCONTROL_STATUS_ERROR;
+
     if(xSemaphoreTake(prvDPCONTROL_DATA.guard, pdMS_TO_TICKS(timeout)) != pdTRUE) return DPCONTROL_STATUS_ERROR;
 
     *state = prvDPCONTROL_DATA.overVoltage;
@@ -752,6 +805,10 @@ dpcontrol_status_t DPCONTROL_GetOVoltageState(dpcontrol_protection_state_t* stat
 dpcontrol_status_t DPCONTROL_GetOCurrentState(dpcontrol_protection_state_t* state, uint32_t timeout)
 {
     if(state == NULL) return DPCONTROL_STATUS_ERROR;
+
+    if(xTaskNotify(prvDPCONTROL_DATA.taskHandle, DPCONTROL_MASK_GET_OC_STATE, eSetBits) != pdTRUE) return DPCONTROL_STATUS_ERROR;
+
+    if(xSemaphoreTake(prvDPCONTROL_DATA.initSig, pdMS_TO_TICKS(timeout)) != pdPASS) return DPCONTROL_STATUS_ERROR;
 
     if(xSemaphoreTake(prvDPCONTROL_DATA.guard, pdMS_TO_TICKS(timeout)) != pdTRUE) return DPCONTROL_STATUS_ERROR;
 

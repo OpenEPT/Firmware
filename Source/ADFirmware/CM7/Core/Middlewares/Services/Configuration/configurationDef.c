@@ -56,7 +56,7 @@ static configuration_param_t prvCONFIGURATION_DEFAULTS[] =
 		},
 		{
 			.name = "FW_VERSION",
-			.value = "2.3.0",
+			.value = "2.4.0",
 			.type = CONFIGURATION_PARAM_TYPE_STRING,
 			.readOnly = 0,
 			.defaultValue = 1,
