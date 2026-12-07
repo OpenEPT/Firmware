@@ -3394,6 +3394,10 @@ static void prvCONTROL_TaskFunc(void* pvParameter)
  * @param	pvParameter: pointer to link status instance
  * @retval	void
  */
+#define CONTROL_STATUS_LINK_KEEPALIVE_MS   15000
+#define CONTROL_STATUS_LINK_RECONNECT_MS   2000
+#define CONTROL_STATUS_LINK_KEEPALIVE_TOKEN "__ka__\r\n"
+
 static void prvCONTROL_StatusLinkTaskFunc(void* pvParameter)
 {
 	control_status_link_instance_t linkInstance;
@@ -3434,12 +3438,14 @@ static void prvCONTROL_StatusLinkTaskFunc(void* pvParameter)
 
 			if(connect_err != ERR_OK)
 			{
-				LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_ERROR,  "There is a problem to connect to status link server\r\n");
+				LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_ERROR,  "There is a problem to connect to status link server, retrying...\r\n");
 				netconn_delete(conn);
 				conn = NULL;
 				prvCONTROL_STATUS_LINK_DATA[id].linkState = CONTROL_LINK_STATE_DOWN;
-				prvCONTROL_STATUS_LINK_DATA[id].state = CONTROL_STATE_SERVICE;
 				xSemaphoreGive(prvCONTROL_STATUS_LINK_DATA[id].initSig);
+				/* Stay in INIT and retry so the link recovers on its own during
+				   long (multi-day) acquisitions. */
+				vTaskDelay(pdMS_TO_TICKS(CONTROL_STATUS_LINK_RECONNECT_MS));
 				break;
 			}
 
@@ -3449,9 +3455,23 @@ static void prvCONTROL_StatusLinkTaskFunc(void* pvParameter)
 			xSemaphoreGive(prvCONTROL_STATUS_LINK_DATA[id].initSig);
 			break;
 		case CONTROL_STATE_SERVICE:
-			if(xQueueReceive(prvCONTROL_STATUS_LINK_DATA[id].messageQueue, &message, portMAX_DELAY) != pdPASS)
+			if(xQueueReceive(prvCONTROL_STATUS_LINK_DATA[id].messageQueue, &message, pdMS_TO_TICKS(CONTROL_STATUS_LINK_KEEPALIVE_MS)) != pdPASS)
 			{
-				LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_ERROR,  "Unable to read status message queue\r\n");
+				/* No message within the keepalive window: probe the link so a
+				   silently dropped connection is detected and reconnected even
+				   during long idle periods. */
+				if(prvCONTROL_STATUS_LINK_DATA[id].linkState == CONTROL_LINK_STATE_UP && conn != NULL)
+				{
+					if(netconn_write(conn, CONTROL_STATUS_LINK_KEEPALIVE_TOKEN, strlen(CONTROL_STATUS_LINK_KEEPALIVE_TOKEN), NETCONN_COPY) != ERR_OK)
+					{
+						LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_WARNING,  "Status link lost (keepalive failed), reconnecting...\r\n");
+						netconn_close(conn);
+						netconn_delete(conn);
+						conn = NULL;
+						prvCONTROL_STATUS_LINK_DATA[id].linkState = CONTROL_LINK_STATE_DOWN;
+						prvCONTROL_STATUS_LINK_DATA[id].state = CONTROL_STATE_INIT;
+					}
+				}
 				break;
 			}
 
@@ -3503,8 +3523,12 @@ static void prvCONTROL_StatusLinkTaskFunc(void* pvParameter)
 					prvCONTROL_STATUS_LINK_DATA[id].messageBufferSize,
 					NETCONN_COPY) != ERR_OK)
 			{
-				LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_WARNING,  "Unable to send status message\r\n");
+				LOGGING_Write("Control Service (Status)", LOGGING_MSG_TYPE_WARNING,  "Unable to send status message, reconnecting...\r\n");
+				netconn_close(conn);
+				netconn_delete(conn);
+				conn = NULL;
 				prvCONTROL_STATUS_LINK_DATA[id].linkState = CONTROL_LINK_STATE_DOWN;
+				prvCONTROL_STATUS_LINK_DATA[id].state = CONTROL_STATE_INIT;
 			}
 			else
 			{

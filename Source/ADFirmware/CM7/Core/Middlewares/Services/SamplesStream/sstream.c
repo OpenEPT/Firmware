@@ -260,10 +260,12 @@ static void prvSSTREAM_StreamTaskFunc(void* pvParam)
 
 			if(p == NULL)
 			{
-				LOGGING_Write("SStream service", LOGGING_MSG_TYPE_ERROR,  "There is a problem to release create pbuf\r\n");
+				LOGGING_Write("SStream service", LOGGING_MSG_TYPE_ERROR,  "There is a problem to create pbuf\r\n");
 			}
-
-			memcpy(p->payload, (void*)packetData.address, packetData.size + (2*DRV_AIN_ADC_BUFFER_OFFSET));
+			else
+			{
+				memcpy(p->payload, (void*)packetData.address, packetData.size + (2*DRV_AIN_ADC_BUFFER_OFFSET));
+			}
 
 			if(xSemaphoreTake(connectionData->guard, 0) == pdTRUE)
 			{
@@ -279,23 +281,27 @@ static void prvSSTREAM_StreamTaskFunc(void* pvParam)
 
 			xSemaphoreGive(connectionData->guard);
 
-			IP4_ADDR(&dest, connectionData->connectionInfo.serverIp[0],
-					connectionData->connectionInfo.serverIp[1],
-					connectionData->connectionInfo.serverIp[2],
-					connectionData->connectionInfo.serverIp[3]);
-			error = udp_sendto(pcb, p, &dest, connectionData->connectionInfo.serverport);
-			testPacketcounter += 1;
-
-			if(error != ERR_OK)
+			if(p != NULL)
 			{
-				LOGGING_Write("SStream service", LOGGING_MSG_TYPE_ERROR,  "There is a problem to send pbuf\r\n");
+				IP4_ADDR(&dest, connectionData->connectionInfo.serverIp[0],
+						connectionData->connectionInfo.serverIp[1],
+						connectionData->connectionInfo.serverIp[2],
+						connectionData->connectionInfo.serverIp[3]);
+				error = udp_sendto(pcb, p, &dest, connectionData->connectionInfo.serverport);
+				testPacketcounter += 1;
+
+				if(error != ERR_OK)
+				{
+					LOGGING_Write("SStream service", LOGGING_MSG_TYPE_ERROR,  "There is a problem to send pbuf\r\n");
+				}
+
+				pbuf_free(p);
 			}
 			if(DRV_AIN_Stream_SubmitAddr(DRV_AIN_ADC_3, packetData.address, packetData.id) != DRV_AIN_STATUS_OK)
 			{
 				LOGGING_Write("SStream service", LOGGING_MSG_TYPE_ERROR,  "Unable to submit buffer\r\n");
 			}
 
-			pbuf_free(p);
 			ITM_SendChar('c');
 			break;
 		case SSTREAM_STATE_ERROR:
