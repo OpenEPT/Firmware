@@ -252,6 +252,23 @@ sstream_status_t SSTREAM_StartStream(sstream_connection_info* connectionHandler,
 sstream_status_t SSTREAM_Stop(sstream_connection_info* connectionHandler, uint32_t timeout);
 
 /**
+ * @brief	Stop every active stream connection
+ * @param	timeout: operation timeout in milliseconds, applied per connection
+ * @retval	::SSTREAM_STATUS_OK
+ */
+sstream_status_t SSTREAM_StopAll(uint32_t timeout);
+
+/**
+ * @brief	Reset streaming to a clean, pre-connection state
+ * @details	Stops all active streams, flushes the packet queue and marks all
+ *			connections as free so the next created channel is reused from a
+ *			clean slate. Tasks and semaphores are kept (reused), not destroyed.
+ * @param	timeout: operation timeout in milliseconds
+ * @retval	::SSTREAM_STATUS_OK
+ */
+sstream_status_t SSTREAM_Reset(uint32_t timeout);
+
+/**
  * @brief	Set ADC resolution for a connection
  * @param	connectionHandler: Pointer to connection information. See ::sstream_connection_info
  * @param	resolution: ADC resolution. See ::sstream_adc_resolution_t

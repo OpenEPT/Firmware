@@ -493,6 +493,11 @@ system_status_t SYSTEM_SetDeviceName(const char* deviceName)
 
 	if(xSemaphoreGive(prvSYSTEM_DATA.guard) != pdTRUE) return SYSTEM_STATUS_ERROR;
 
+	if(CONFIGURATION_SetParameter_String("DEV_NAME", deviceName, 1000) != CONFIGURATION_STATUS_OK)
+	{
+		return SYSTEM_STATUS_ERROR;
+	}
+
 	return SYSTEM_STATUS_OK;
 }
 

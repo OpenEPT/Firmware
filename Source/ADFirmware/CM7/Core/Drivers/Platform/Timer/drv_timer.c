@@ -183,7 +183,7 @@ void HAL_TIM_Base_MspDeInit(TIM_HandleTypeDef* htim_base)
 
 
 		HAL_GPIO_DeInit(GPIOE, GPIO_PIN_0);
-		HAL_GPIO_DeInit(GPIOE, GPIO_PIN_12);
+		HAL_GPIO_DeInit(GPIOD, GPIO_PIN_12);
 
 	}
 	if(htim_base->Instance==TIM5)
