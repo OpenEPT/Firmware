@@ -10,7 +10,7 @@ Official [youtube](https://www.youtube.com/playlist?list=PLTG-EoxvlLos_3Sex3R0yf
 # Content
 - [Features](#features)
 - [Repository Structure](#repository-structure)
-- [Building and Running the Energy Profiler Probe Firmware](#building-and-running-the-energy-profiler-probe-firmware)
+- [Import and build project](#import-and-build-project)
 - [Contributor guide](#contributor-guide)
 - [Documentation](#documentation)
 - [Acknowledgments](#acknowledgments)
@@ -121,88 +121,100 @@ Each service encapsulates one area of device functionality and typically runs as
 > **Note:** distinguish the **Application Configuration** (`Core/Configuration`, compile-time, mainly `globalConfig.h`) from the **Configuration service** (`Core/Middlewares/Services/Configuration`, run-time parameters persisted in non-volatile memory).
 
 ---
-# Building and Running the Energy Profiler Probe Firmware
+# Import and build project
 
-To successfully build and run the EPP firmware, **STM32CubeIDE** must be installed and properly configured with the required dependencies. The following steps guide you through the full setup process.
+The EPP firmware uses a **CMake** build system together with the **GNU Arm Embedded** toolchain (`arm-none-eabi-gcc`). The CMake project is located in `Source/ADFirmware` and can be built either directly from the command line or by importing it into STM32CubeIDE. Both approaches produce the same output.
 
-## Step 1: Download and Install STM32CubeIDE
+A single build configuration produces **two firmware images**:
 
-The latest version of STM32CubeIDE should be downloaded from [this link](https://www.st.com/en/development-tools/stm32cubeide.html).
+| Target | `CONF_BRINGUP_ENABLE` | Purpose |
+|--------|:---------------------:|---------|
+| `ADFirmware_CM7` | `0` | Main Energy Profiler Probe firmware |
+| `ADFirmware_CM7_bringup` | `1` | Hardware bring-up / production-test firmware |
 
-After downloading, install STM32CubeIDE on your machine by following the standard installation instructions provided by STMicroelectronics.
+The main firmware version (`FW_VERSION`) and the bring-up firmware version (`BRINGUP_VERSION`) are **mandatory** build parameters. They are supplied by the CMake presets (and can be overridden on the command line) and are propagated into the generated `version.h` header.
 
-## Step 2: Clone the Project from the Official GitHub Repository
+## Build from binary
 
-There are two main methods for downloading the project from the official GitHub repository:
+### Prerequisites
 
-- **Method 1:** Using a Git console, such as **Git Bash**, to clone the repository directly via the command line.
-- **Method 2:** Navigate to the repository's GitHub page, click the green **Code** button, and select **Download ZIP**. This will download the project files as a compressed archive.
+| Tool | Version | Notes |
+|------|---------|-------|
+| CMake | ≥ 3.22 | |
+| GNU Arm Embedded (`arm-none-eabi-gcc`) | **≥ 13** (14.x recommended) | GCC ≤ 12 is not supported. The toolchain bundled with STM32CubeIDE works. |
+| GNU Make *(default)* or Ninja | — | Build driver; `make` is preinstalled on most Linux systems. |
+
+The `arm-none-eabi-gcc` toolchain must be on your `PATH`. If you use the copy bundled with STM32CubeIDE, it is located under:
+
+```
+<STM32CubeIDE>/plugins/com.st.stm32cube.ide.mcu.externaltools.gnu-tools-for-stm32.<version>/tools/bin
+```
+
+### Configure and build
+
+From the firmware root (`Source/ADFirmware`):
+
+```bash
+cmake --preset Debug          # or: cmake --preset Release
+cmake --build --preset Debug
+```
+
+The presets use the `Unix Makefiles` generator and build in parallel. To build a single image, or to override the versions:
+
+```bash
+# Build only one image
+cmake --build --preset Debug --target ADFirmware_CM7
+cmake --build --preset Debug --target ADFirmware_CM7_bringup
+
+# Override versions (e.g. for a release build)
+cmake --preset Release -DFW_VERSION=2.6.0 -DBRINGUP_VERSION=1.0.0
+cmake --build --preset Release
+```
+
+> The default firmware and bring-up versions are configured in `Source/ADFirmware/CMakePresets.json`.
+
+### Output files
+
+After a successful build, the artifacts are placed in `Source/ADFirmware/build/<Debug|Release>/`:
+
+| File | Description |
+|------|-------------|
+| `ADFirmware_CM7.elf` / `.bin` / `.hex` / `.map` | Main firmware image |
+| `ADFirmware_CM7_bringup.elf` / `.bin` / `.hex` / `.map` | Bring-up firmware image |
+| `generated/version.h` | Auto-generated version header (resolved `FW_VERSION` / `BRINGUP_VERSION`) |
+
+## Import and build inside STM32CubeIDE
+
+STM32CubeIDE (2.x or newer, providing the native **STM32 CMake Project** importer) can build the project directly. It bundles a compatible CMake, build driver, and `arm-none-eabi-gcc`, so no additional tools are required.
+
+### Step 1: Install STM32CubeIDE
+
+Download the latest version from [this link](https://www.st.com/en/development-tools/stm32cubeide.html) and install it following the standard STMicroelectronics instructions.
+
+### Step 2: Get the sources
+
+Clone the repository, or download it as a ZIP archive using the green **Code** button on the GitHub page.
 
 ![Download project as ZIP](Documentation/img/download-code.png)
 
-## Step 3: Import the Project
+### Step 3: Import the CMake project
 
-1. Launch STM32CubeIDE and configure the workspace path.
-2. Navigate to **File → Open Projects from File System** (1 and 2 on the figure bellow).
+1. In STM32CubeIDE, open **File → Import…**.
+2. Select **STM32 Project → STM32 CMake Project**, then click **Next**.
+3. For the project location, browse to **`Source/ADFirmware`** (the folder that contains `CMakeLists.txt` and `CMakePresets.json`).
+4. Select the **Debug** (or **Release**) preset and finish the wizard.
 
-![Import 1](Documentation/img/import-1.png)
+### Step 4: Build
 
-When the **Import Project from File System or Archive** window opens, specify the directory where the project is located (in this case, `Source/ADFirmware`).  
-To do so, click the **Directory** button (1 in Figure bellow).
+Right-click the imported project and choose **Build Project** (or use the hammer icon). STM32CubeIDE builds **both** targets using its bundled toolchain.
 
-![Import 2](Documentation/img/import-2.png)
+The resulting `.elf`, `.bin`, and `.hex` files appear under `build/Debug/` (or `build/Release/`).
 
-After clicking **Directory**, the **Browse for Folder** window appears (see Figure bellow).  
-Navigate to the `Source/ADFirmware` directory, select it (1 in FIgure bellow), and click **Select Folder** (2 in FIgure bellow).
+> To build in parallel, enable **Project → Properties → C/C++ Build → Behavior → Enable parallel build**.
 
-![Browse](Documentation/img/browse.png)
+### Step 5: Run and debug
 
-If the project is successfully detected, the window (Figure bellow) will update to show the discovered project (as in Figure bellow).  
-To finalize the import, click the **Finish** button (1 in Figure bellow).
-
-![Import 3](Documentation/img/import-3.png)
-
-Once the project is imported, it will be visible in the **Project Explorer** panel (see Figure bellow).
-
-![Project Explorer](Documentation/img/project-explorer.png)
-
-## Step 4: Configure the Global Path
-
-The `PROJECT_PATH` variable serves as a reference for many relative include paths in the project. Instead of hardcoding absolute paths, the source files and build configurations use this variable to dynamically resolve header and source file locations, improving portability and maintainability.
-
-To define `PROJECT_PATH`:
-
-1. Right-click on the project named **ADFirmware_CM7** in the Project Explorer and select **Properties**.
-2. Navigate to **C/C++ Build → Build Variables** (see Figure bellow).
-
-![Properties](Documentation/img/properties.png)
-
-3. Locate the variable `PROJECT_PATH`. Double-click it to open the **Edit Existing Build Variable** dialog (1 in Figure bellow).
-4. Click **Browse** (step 1 in Figure bellow), navigate to the `Source/ADFirmware` directory, select it, and click **OK**.
-
-![Path](Documentation/img/path.png)
-
-After clicking **OK**, return to the **Properties** window and click **Apply and Close** to finalize the change.
-
-If the path is set correctly, the include paths under **ADFirmware_CM7 → Includes** will update automatically.  
-The folder icon will change from a transparent folder with a yellow warning triangle to a solid blue folder, indicating successful path resolution.
-
-## Step 5: Build, Run, and Start the First Debug Session
-
-Once the project is fully configured:
-
-1. In the Project Explorer, right-click on **ADFirmware_CM7**.
-2. It is recommended to perform a **Clean Project** first to remove any previously generated files.
-3. After cleaning, right-click again and select **Build Project**. This will compile the project using the defined settings and paths.
-
-If the build is successful, the binary file `ADFirmware_CM7.elf` will appear under **ADFirmware_CM7 → Binaries**.
-
-To run and start debugging:
-
-1. Click on the **bug** icon in the toolbar (step 2 in Figure 5.11).
-2. This will start the first debug session, allowing you to flash the firmware onto the target board and begin testing.
-
-![Debug](Documentation/img/debug.png)
+Create an **STM32 C/C++ Application** debug configuration, set the **C/C++ Application** field to the desired image (`build/Debug/ADFirmware_CM7.elf` or `ADFirmware_CM7_bringup.elf`), select your ST-LINK, and start the session to flash and debug the board.
 
 ---
 # Contributor guide
