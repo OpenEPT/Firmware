@@ -1,311 +1,267 @@
-OpenEPT is an open-source hardware and software platform designed to help engineers measure, analyze, and optimize energy consumption in battery-powered embedded systems. Unlike conventional power analyzers that offer limited functionality and rely on proprietary software, OpenEPT combines energy profiling, programmable load emulation, and battery characterization in a single, fully open-source ecosystem. Its open architecture allows developers to easily extend its capabilities, customize its functionality, and integrate it into automated testing and measurement workflows.
+# OpenEPT — Energy Profiler Probe Firmware
 
-[![Properties](Documentation/img/logo.png)](https://openept.net)
+[![OpenEPT](Documentation/img/logo.png)](https://openept.net)
 
-Official [youtube](https://www.youtube.com/playlist?list=PLTG-EoxvlLos_3Sex3R0yfDCwpDYyRSOo) channel 
+**Open-source real-time firmware for high-speed energy profiling, programmable electronic load control, and battery-powered embedded system analysis.**
 
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/M4M51XTW8X)
+`STM32H7` · `FreeRTOS` · `16-bit ADC` · `1 MSPS/channel` · `Ethernet` · `CMake`
 
----
-# Content
-- [Features](#features)
-- [Repository Structure](#repository-structure)
-- [Import and build project](#import-and-build-project)
-- [Contributor guide](#contributor-guide)
-- [Documentation](#documentation)
-- [Acknowledgments](#acknowledgments)
-
-
----
-# Features
-
-The OpenEPT Energy Profiler Probe (EPP) combines high-speed energy measurement, programmable load control, hardware protection, and device configuration in a single open-source platform. The main connectors, controls, indicators, and test interfaces available on the Energy Profiler Probe are shown below.
+[Website](https://openept.net) · [Documentation](https://www.openept.net/pages/materials) · [Video tutorials](https://www.youtube.com/playlist?list=PLTG-EoxvlLos_3Sex3R0yfDCwpDYyRSOo)
 
 ![OpenEPT Energy Profiler Probe](Documentation/img/board-frontview.png)
 
-* Simultaneous voltage and current sampling at up to 1 MSPS per channel (16-bit ADC)
-* Voltage: 0 to 5 V, 1 mV resolution
-* Multiple current measurement ranges from 75 mA to 3 A
-* Firmware synchronization markers and automated energy consumption analysis
-* Programmable load: up to 5 A peak / 3 A average, 15 W continuous dissipation
-* Constant current, standard waveforms, or custom current profiles
-* Battery discharge mode with under/over-voltage cut-off
-* Reverse polarity, overcurrent, and programmable over/under-voltage protection
-* Ethernet with continuous streaming to the host
-* Dimensions: 200 x 100 x 30 mm (7.87 x 3.94 x 1.18 in)
-* Weight: 136 g (4.8 oz)
+## Why OpenEPT?
 
-### Connectors
+The **OpenEPT Energy Profiler Probe (EPP)** is an open-source measurement and control platform for understanding the energy consumption of battery-powered embedded devices. This repository contains its STM32H7 firmware, combining high-speed voltage/current acquisition, continuous Ethernet streaming, programmable electronic load operation, and firmware-synchronized energy debugging.
 
-The main external connections of the Energy Profiler Probe are listed below.
+The firmware is built around **FreeRTOS** and organized into independently configurable services. Developers can inspect the implementation, adapt its behavior, and integrate the probe into custom measurement and automation workflows. The EPP is part of the wider OpenEPT ecosystem, which also includes a single-cell battery charger and desktop analysis software.
 
-| PCB Label | Interface | Description |
-|------------|-----------|-------------|
-| **CHARGER** | Charger power and interface | Connection to the external charger board, including the charger power path and communication/control interface. |
-| **INPUT** | Battery input | XT30 connector used to connect the battery to the Energy Profiler Probe. |
-| **OUTPUT** | DUT output | XT30 connector used to connect the Device Under Test (DUT) whose energy consumption is being measured. |
-| **5V POWER** | System power supply | Barrel connector providing the 5 V supply required to power the Energy Profiler Probe electronics. |
-| **RJ45** | Ethernet | Ethernet connection used for communication between the Energy Profiler Probe and the host computer. |
-| **J9** | DUT profiling interface | Interface used for profiling the energy consumption of the Device Under Test. |
+## At a glance
 
-### Status Indicators
+| Capability | Specification / implementation |
+|---|---|
+| Voltage and current acquisition | Simultaneous sampling, up to **1 MSPS per channel**, 16-bit ADC |
+| Voltage measurement | **0–5 V**, 1 mV resolution |
+| Current measurement | Multiple ranges, **75 mA to 3 A** (see hardware documentation for range selection) |
+| Programmable load | **5 A peak / 3 A average**, 15 W continuous dissipation |
+| Load profiles | Constant current, standard waveforms, and custom current profiles |
+| Data transfer | Continuous UDP sample streaming; TCP commands and status |
+| Energy debugging | Firmware synchronization markers and energy-point analysis |
+| Protection | Reverse polarity, overcurrent, programmable overvoltage/undervoltage |
+| RTOS / networking | FreeRTOS / lwIP |
+| Build system | CMake, GNU Arm Embedded toolchain, STM32CubeIDE support |
 
-Several on-board LEDs provide direct visual feedback about the operating state of the Energy Profiler Probe and its protection circuitry.
+> **Hardware required:** This repository provides the EPP firmware, not a standalone PC energy analyzer. For board design files, host software, and related resources, visit the [OpenEPT website](https://openept.net).
 
-| PCB Label | Indicator | Description |
-|------------|-----------|-------------|
-| **BAT DISABLE** | Battery disabled | Indicates that the battery is disconnected from the corresponding power path. |
-| **SINK DISABLE** | Current sink disabled | Indicates that the programmable current sink is not active. |
-| **ACQUISITION** | Acquisition status | Blinks while measurement acquisition is running. |
-| **OVERVOLTAGE** | Overvoltage protection | Indicates that the overvoltage protection has been triggered. |
-| **UNDERVOLTAGE** | Undervoltage protection | Indicates that the undervoltage protection has been triggered. |
-| **OVERCURRENT** | Overcurrent protection | Indicates that the overcurrent protection has been triggered. |
-| **SYSTEM IDENTIFICATION** | System status RGB LED | RGB LED used to indicate the current operating state of the Energy Profiler Probe. |
+## Contents
 
-### Jumper Selection
+- [Quick start](#quick-start)
+- [Firmware architecture](#firmware-architecture)
+- [Repository structure](#repository-structure)
+- [Configuration](#configuration)
+- [Build targets and outputs](#build-targets-and-outputs)
+- [STM32CubeIDE workflow](#stm32cubeide-workflow)
+- [Hardware overview](#hardware-overview)
+- [Documentation and support](#documentation-and-support)
+- [Contributing](#contributing)
+- [Acknowledgments](#acknowledgments)
 
-The board provides several hardware-selection jumpers that are useful during normal operation, calibration, and testing. The default position for each jumper is indicated below.
-
-| PCB Label | Selection | Options | Description |
-|------------|-----------|---------|-------------|
-| **J11** | Overvoltage Selection | **DAC (default)** / 12 V | Selects the reference used by the overvoltage protection circuit. In the default configuration, the programmable DAC output defines the overvoltage threshold. The alternative position selects the fixed 12 V reference. |
-| **J12** | Voltage Input Selection | **Battery (default)** / Voltage Reference | Selects the voltage source connected to the voltage measurement path. Battery voltage is used during normal operation, while the voltage-reference input is intended primarily for calibration. |
-| **J10** | Current Sink Voltage Selection | **Non-compensated (default)** / Compensated | Selects whether the current-sink control uses the DAC output directly or the offset-compensated signal. Since a zero DAC code does not result in exactly 0 A sink current, the compensated path can be selected to correct this offset using the on-board potentiometer. |
-
-
----
-# Repository Structure
-
-The firmware for the Energy Profiler Probe lives under `Source/ADFirmware`. It is a dual-core STM32H7 project; the application firmware runs on the Cortex-M7 core (`CM7`). The part most relevant for development is `Source/ADFirmware/CM7/Core`, organized as follows:
-
-| Path | Description |
-|------|-------------|
-| `Application/Src` | Application entry point and top-level startup — system/service initialization and the main application flow. |
-| `Configuration` | **Application Configuration** — central, compile-time configuration of the whole firmware (see below). |
-| `Drivers/Platform` | Platform (MCU peripheral) driver layer — hardware abstraction for GPIO, analog input (ADC), analog output (DAC), timers, UART, etc. |
-| `HAL` | STMicroelectronics STM32H7 HAL layer. |
-| `Middlewares/Services` | Firmware services that implement the device functionality (see below). |
-| `Startup` | Startup code (reset handler, vector table, C runtime initialization). |
-
-## Application Configuration (`Core/Configuration`)
-
-This folder holds the central configuration headers included across the firmware. It is the first place to look when tuning the build:
-
-| File | Description |
-|------|-------------|
-| `globalConfig.h` | Main application configuration. Every service and driver is enabled/disabled and parametrized here through `CONF_<MODULE>_*` macros — e.g. enabling a service, task priorities and stack sizes, TCP/UDP ports, buffer sizes and counts, and default protection thresholds. |
-| `FreeRTOSConfig.h` | FreeRTOS kernel configuration (heap, scheduler, hooks). |
-| `lwipopts.h` | lwIP TCP/IP stack options (memory, enabled protocols, keepalive). |
-| `stm32h7xx_hal_conf.h` | STM32 HAL module selection and configuration. |
-| `main.h` | Common board/pin definitions shared across the project. |
-
-## Services (`Core/Middlewares/Services`)
-
-Each service encapsulates one area of device functionality and typically runs as its own FreeRTOS task:
-
-| Service | Description |
-|---------|-------------|
-| `System` | System supervision, RGB status indication, link-status indication, error reporting, device name. |
-| `Control` | TCP control link and command dispatch, plus status links to the host. |
-| `Network` | Ethernet / lwIP bring-up and PHY link monitoring. |
-| `SamplesStream` | High-speed sample streaming to the host over UDP. |
-| `Load` | Programmable load / current-sink and DAC control. |
-| `DPControl` | Discharge-profile control and hardware protection (under/over-voltage, over-current) monitoring. |
-| `Configuration` | Persistent run-time parameters stored in on-board non-volatile memory. |
-| `ED` | Energy Debugger — firmware-synchronized energy points. |
-| `Charger` | Interface to the external charger board. |
-| `FSystem` | File-system abstraction (littlefs). |
-| `Logging` | Debug logging over UART. |
-| `EezDib` | EEZ DIB integration. |
-
-> **Note:** distinguish the **Application Configuration** (`Core/Configuration`, compile-time, mainly `globalConfig.h`) from the **Configuration service** (`Core/Middlewares/Services/Configuration`, run-time parameters persisted in non-volatile memory).
-
----
-# Import and build project
-
-The EPP firmware uses a **CMake** build system together with the **GNU Arm Embedded** toolchain (`arm-none-eabi-gcc`). The CMake project is located in `Source/ADFirmware` and can be built either directly from the command line or by importing it into STM32CubeIDE. Both approaches produce the same output.
-
-A single build configuration produces **two firmware images**:
-
-| Target | `CONF_BRINGUP_ENABLE` | Purpose |
-|--------|:---------------------:|---------|
-| `ADFirmware_CM7` | `0` | Main Energy Profiler Probe firmware |
-| `ADFirmware_CM7_bringup` | `1` | Hardware bring-up / production-test firmware |
-
-The main firmware version (`FW_VERSION`) and the bring-up firmware version (`BRINGUP_VERSION`) are **mandatory** build parameters. They are supplied by the CMake presets (and can be overridden on the command line) and are propagated into the generated `version.h` header.
-
-## Build from binary
+## Quick start
 
 ### Prerequisites
 
-| Tool | Version | Notes |
-|------|---------|-------|
-| CMake | ≥ 3.22 | |
-| GNU Arm Embedded (`arm-none-eabi-gcc`) | **≥ 13** (14.x recommended) | GCC ≤ 12 is not supported. The toolchain bundled with STM32CubeIDE works. |
-| GNU Make *(default)* or Ninja | — | Build driver; `make` is preinstalled on most Linux systems. |
+| Tool | Requirement |
+|---|---|
+| CMake | 3.22 or newer |
+| GNU Arm Embedded GCC (`arm-none-eabi-gcc`) | Version 13 or newer; 14.x recommended |
+| Build driver | GNU Make (preset default) or Ninja with an appropriately configured build |
 
-The `arm-none-eabi-gcc` toolchain must be on your `PATH`. If you use the copy bundled with STM32CubeIDE, it is located under:
+Ensure `arm-none-eabi-gcc` is available on your `PATH`. The toolchain supplied with STM32CubeIDE can also be used.
 
-```
-<STM32CubeIDE>/plugins/com.st.stm32cube.ide.mcu.externaltools.gnu-tools-for-stm32.<version>/tools/bin
-```
-
-### Configure and build
-
-From the firmware root (`Source/ADFirmware`):
+From the repository root:
 
 ```bash
-cmake --preset Debug          # or: cmake --preset Release
+cd Source/ADFirmware
+cmake --preset Debug
 cmake --build --preset Debug
 ```
 
-The presets use the `Unix Makefiles` generator and build in parallel. To build a single image, or to override the versions:
+For a release build:
 
 ```bash
-# Build only one image
+cmake --preset Release
+cmake --build --preset Release
+```
+
+The build produces **two images**: the standard application and a separate hardware bring-up / production-test image. Artifacts are written to `Source/ADFirmware/build/Debug/` or `Source/ADFirmware/build/Release/`.
+
+> **Note:** These commands build the firmware; they do not flash the board. Use an appropriate ST-LINK debug configuration in STM32CubeIDE for flashing and debugging.
+
+## Firmware architecture
+
+The firmware targets the STM32H7 platform and runs its application on the **Cortex-M7 (CM7)** core. FreeRTOS services divide device functionality into modular components.
+
+```mermaid
+flowchart TB
+    HOST[OpenEPT desktop application]
+    TCP[TCP control and status]
+    UDP[UDP sample streaming]
+    HOST <-->|Commands and status| TCP
+    UDP -->|Samples| HOST
+    subgraph FW[STM32H7 Cortex-M7 / FreeRTOS firmware]
+      CTRL[Control service]
+      STREAM[SamplesStream service]
+      ED[Energy Debugger service]
+      LOAD[Load service]
+      DP[DPControl protection and discharge]
+      CFG[Configuration service]
+      NET[Network service / lwIP]
+      DRV[Platform drivers / STM32 HAL]
+      CTRL --- NET
+      STREAM --- NET
+      ED --- DRV
+      LOAD --- DRV
+      DP --- DRV
+      CFG --- CTRL
+    end
+    TCP --- CTRL
+    UDP --- STREAM
+    DRV --- HW[ADC / DMA / DAC / GPIO / peripherals]
+```
+
+*Conceptual architecture; the diagram summarizes the main services rather than every task, interface, or data path.*
+
+### Firmware services
+
+| Service | Responsibility |
+|---|---|
+| `System` | System supervision, status RGB LED, link indication, error reporting, device name |
+| `Control` | TCP control interface, command dispatch, host status links |
+| `Network` | Ethernet/lwIP initialization and PHY link monitoring |
+| `SamplesStream` | High-speed UDP sample streaming |
+| `Load` | Programmable current sink and DAC control |
+| `DPControl` | Discharge profiles and protection monitoring |
+| `Configuration` | Persistent runtime parameters in nonvolatile memory |
+| `ED` | Firmware-synchronized energy points |
+| `Charger` | Interface to the external charger board |
+| `FSystem` | littlefs file-system abstraction |
+| `Logging` | UART debug logging |
+| `EezDib` | EEZ DIB integration |
+
+## Repository structure
+
+The firmware project is located in `Source/ADFirmware`; its main application code is under `Source/ADFirmware/CM7/Core`.
+
+```text
+Source/ADFirmware/
+├── CMakeLists.txt
+├── CMakePresets.json
+└── CM7/
+    └── Core/
+        ├── Application/Src/       # Startup and application entry point
+        ├── Configuration/         # Compile-time settings
+        ├── Drivers/Platform/      # Peripheral abstraction
+        ├── HAL/                   # STM32 HAL
+        ├── Middlewares/Services/  # FreeRTOS application services
+        └── Startup/               # Reset and vector table
+```
+
+## Configuration
+
+The main compile-time configuration is in:
+
+`Source/ADFirmware/CM7/Core/Configuration/globalConfig.h`
+
+This file contains `CONF_<MODULE>_*` macros controlling service enablement, task priorities and stacks, networking ports, buffer sizes, and protection defaults.
+
+| File | Purpose |
+|---|---|
+| `globalConfig.h` | Application-wide compile-time configuration |
+| `FreeRTOSConfig.h` | Scheduler, heap, hooks, kernel options |
+| `lwipopts.h` | TCP/IP stack configuration |
+| `stm32h7xx_hal_conf.h` | HAL module configuration |
+| `main.h` | Shared board and pin definitions |
+
+**Important distinction:** `Core/Configuration` stores compile-time settings, whereas `Middlewares/Services/Configuration` manages runtime settings persisted in nonvolatile memory.
+
+## Build targets and outputs
+
+| CMake target | `CONF_BRINGUP_ENABLE` | Purpose |
+|---|---:|---|
+| `ADFirmware_CM7` | `0` | Main EPP firmware |
+| `ADFirmware_CM7_bringup` | `1` | Board bring-up / production-test firmware |
+
+Build one target only:
+
+```bash
 cmake --build --preset Debug --target ADFirmware_CM7
 cmake --build --preset Debug --target ADFirmware_CM7_bringup
+```
 
-# Override versions (e.g. for a release build)
+Firmware version parameters `FW_VERSION` and `BRINGUP_VERSION` are required. The presets supply default values and can be overridden:
+
+```bash
 cmake --preset Release -DFW_VERSION=2.6.0 -DBRINGUP_VERSION=1.0.0
 cmake --build --preset Release
 ```
 
-> The default firmware and bring-up versions are configured in `Source/ADFirmware/CMakePresets.json`.
+The build creates `.elf`, `.bin`, `.hex`, and `.map` files for both targets and a generated `version.h` file under the selected build directory.
 
-### Output files
+## STM32CubeIDE workflow
 
-After a successful build, the artifacts are placed in `Source/ADFirmware/build/<Debug|Release>/`:
+STM32CubeIDE **2.x or newer** supports importing the CMake project directly.
 
-| File | Description |
-|------|-------------|
-| `ADFirmware_CM7.elf` / `.bin` / `.hex` / `.map` | Main firmware image |
-| `ADFirmware_CM7_bringup.elf` / `.bin` / `.hex` / `.map` | Bring-up firmware image |
-| `generated/version.h` | Auto-generated version header (resolved `FW_VERSION` / `BRINGUP_VERSION`) |
+1. Install [STM32CubeIDE](https://www.st.com/en/development-tools/stm32cubeide.html).
+2. Clone this repository or download its ZIP archive.
+3. In STM32CubeIDE, select **File → Import → STM32 Project → STM32 CMake Project**.
+4. Select `Source/ADFirmware`, containing `CMakeLists.txt` and `CMakePresets.json`.
+5. Choose the `Debug` or `Release` preset and import.
+6. Use **Build Project** to compile both targets.
+7. For flashing/debugging, create an **STM32 C/C++ Application** debug configuration, choose the appropriate `.elf` file and ST-LINK probe.
 
-## Import and build inside STM32CubeIDE
+Enable parallel builds under **Project → Properties → C/C++ Build → Behavior**, if needed.
 
-STM32CubeIDE (2.x or newer, providing the native **STM32 CMake Project** importer) can build the project directly. It bundles a compatible CMake, build driver, and `arm-none-eabi-gcc`, so no additional tools are required.
+## Hardware overview
 
-### Step 1: Install STM32CubeIDE
+The EPP board exposes the following connectors and indicators. See the [hardware documentation](https://www.openept.net/pages/materials) before connecting a battery or a device under test.
 
-Download the latest version from [this link](https://www.st.com/en/development-tools/stm32cubeide.html) and install it following the standard STMicroelectronics instructions.
+### Connectors
 
-### Step 2: Get the sources
+| PCB label | Interface | Description |
+|---|---|---|
+| `CHARGER` | Charger connection | External charger power and communication/control interface |
+| `INPUT` | Battery input | XT30 battery connection |
+| `OUTPUT` | DUT output | XT30 connection to the device under test |
+| `5V POWER` | System power | 5 V barrel power connector |
+| `RJ45` | Ethernet | Host communication |
+| `J9` | DUT profiling | Firmware profiling interface |
 
-Clone the repository, or download it as a ZIP archive using the green **Code** button on the GitHub page.
+### Status indicators
 
-![Download project as ZIP](Documentation/img/download-code.png)
+| PCB label | Meaning |
+|---|---|
+| `BAT DISABLE` | Battery disconnected from corresponding power path |
+| `SINK DISABLE` | Programmable current sink inactive |
+| `ACQUISITION` | Blinks during sample acquisition |
+| `OVERVOLTAGE` | Overvoltage protection triggered |
+| `UNDERVOLTAGE` | Undervoltage protection triggered |
+| `OVERCURRENT` | Overcurrent protection triggered |
+| `SYSTEM IDENTIFICATION` | RGB indication of device state |
 
-### Step 3: Import the CMake project
+### Hardware jumpers
 
-1. In STM32CubeIDE, open **File → Import…**.
-2. Select **STM32 Project → STM32 CMake Project**, then click **Next**.
-3. For the project location, browse to **`Source/ADFirmware`** (the folder that contains `CMakeLists.txt` and `CMakePresets.json`).
-4. Select the **Debug** (or **Release**) preset and finish the wizard.
+| Jumper | Selection | Default | Alternatives / use |
+|---|---|---|---|
+| `J11` | Overvoltage reference | DAC | Fixed 12 V reference |
+| `J12` | Voltage measurement input | Battery | Voltage reference for calibration |
+| `J10` | Current sink voltage | Non-compensated | Compensated path for DAC offset adjustment |
 
-### Step 4: Build
+**Board dimensions:** 200 × 100 × 30 mm. **Weight:** 136 g.
 
-Right-click the imported project and choose **Build Project** (or use the hammer icon). STM32CubeIDE builds **both** targets using its bundled toolchain.
+## Documentation and support
 
-The resulting `.elf`, `.bin`, and `.hex` files appear under `build/Debug/` (or `build/Release/`).
+- [Project website](https://openept.net)
+- [Developer materials and documentation](https://www.openept.net/pages/materials)
+- [Official video playlist](https://www.youtube.com/playlist?list=PLTG-EoxvlLos_3Sex3R0yfDCwpDYyRSOo)
 
-> To build in parallel, enable **Project → Properties → C/C++ Build → Behavior → Enable parallel build**.
+Use GitHub Issues in this repository to report reproducible firmware problems or suggest improvements. Include the firmware revision, hardware revision, reproduction steps, and relevant logs when available.
 
-### Step 5: Run and debug
+## Contributing
 
-Create an **STM32 C/C++ Application** debug configuration, set the **C/C++ Application** field to the desired image (`build/Debug/ADFirmware_CM7.elf` or `ADFirmware_CM7_bringup.elf`), select your ST-LINK, and start the session to flash and debug the board.
+Contributions are welcome, including bug fixes, documentation improvements, new device services, and enhancements to the measurement and control workflow.
 
----
-# Contributor guide
+1. Fork the repository and create a focused branch (`feature/<name>` or `bug/<name>`).
+2. Implement and test your change; document configuration or protocol changes.
+3. Open a pull request describing the motivation, changes, and validation performed.
 
-## Step 1:  Fork the Repository
+Please consult the developer [documentation](https://www.openept.net/pages/materials) before changing firmware behavior.
 
-To start contributing, fork the main repository to your own GitHub account:
+## Acknowledgments
 
-1. Navigate to the repository you want to contribute to.
-2. Click the **Fork** button in the upper-right corner. *(This is an example for `OpenEPT/FEPLib` repo.)*
-![Fork](Documentation/img/fork.png)
-3. This will create a copy of the repository under your GitHub account.
+OpenEPT development has received support from [NLnet](https://nlnet.nl/).
 
-## Step 2: Clone the Forked Repository
-
-Once the repository is forked, clone it to your local machine:
-
-```bash
-# Replace <your-username> with your GitHub username
-git clone https://github.com/<your-username>/<repository-name>.git
-cd <repository-name>
-```
-
-## Step 3: Create a New Branch
-
-Before making changes, create a new branch based on the type of contribution:
-- For new features, name the branch `feature/<name>`.
-- For bug fixes, name the branch `bug/<name>`.
-
-To create a branch:
-
-```bash
-# Replace <branch-name> with your branch name
-# Example for a feature: feature/apard32690_lib
-# Example for a bug fix: bug/fix_esp12e_lib
-git checkout -b <branch-name>
-```
-## Step 4: Make your changes
-
-Make the necessary changes to your branch. Test thoroughly to ensure your contribution does not introduce new issues.
-
-Before any changes, please read developer [Documentation](#documentation)
-
-## Step 5: Commit your changes
-
-Once your changes are ready, stage and commit them:
-
-```bash
-git add .
-# Write a descriptive commit message
-git commit -m "Description of the changes made"
-```
-## Step 6: Push Your Changes to Your Fork
-
-Push the changes to your forked repository:
-
-```bash
-# Push the branch to your fork
-git push origin <branch-name>
-```
-## Step 7: Create a Pull Request
-1. Navigate to your forked repository on GitHub.
-2. Switch to the branch you just pushed.
-3. Click the **Compare & pull request** button.
-![PullRequest](Documentation/img/pull-request.png)
-4. Ensure the base repository is set to the main/master repository and the base branch is `main
-5. Provide a descriptive title and detailed description for your pull request.
-6. Add appropriate reviewers
-7. Submit the pull request.
-
-## Step 8: Collaborate on the Review Process
-
-Once the pull request is submitted:
-1. Wait for project maintainers to review your changes.
-2. Address any feedback provided by making additional commits to your branch.
-3. Once approved, the maintainers will merge your changes.
-
-## Step 9: Sync with the Main Repository
-
-After your changes are merged, keep your fork updated with the main repository to avoid conflicts:
-```bash
-git remote add upstream https://github.com/<original-owner>/<repository-name>.git
-git fetch upstream
-git checkout main
-git merge upstream/main
-```
----
-# Documentation
-
-For detailed developer instructions and additional materials, please see the Documentation->Software under [Materials](https://www.openept.net/pages/materials) on the offical project website.
+[![NLnet](https://nlnet.nl/image/logo_nlnet.svg)](https://nlnet.nl/)
 
 ---
-# Acknowledgments
-[![NLNet](https://nlnet.nl/image/logo_nlnet.svg )](https://nlnet.nl/)
+
+**OpenEPT** — Open hardware, open firmware, and open tools for energy-aware embedded development.
