@@ -9,6 +9,31 @@ project(ADFirmware_CM7 C ASM)
 set(PRJ_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
 set(LINKER_SCRIPT ${PRJ_ROOT}/CM7/STM32H755ZITX.ld)
 
+function(parse_semver PREFIX VERSION)
+    if(NOT VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
+        message(FATAL_ERROR "${PREFIX} value '${VERSION}' must be MAJOR.MINOR.PATCH (e.g. 2.5.0)")
+    endif()
+    set(${PREFIX}_MAJOR ${CMAKE_MATCH_1} PARENT_SCOPE)
+    set(${PREFIX}_MINOR ${CMAKE_MATCH_2} PARENT_SCOPE)
+    set(${PREFIX}_PATCH ${CMAKE_MATCH_3} PARENT_SCOPE)
+endfunction()
+
+if(NOT FW_VERSION)
+    message(FATAL_ERROR "FW_VERSION is required (firmware version), e.g. -DFW_VERSION=2.5.0")
+endif()
+if(NOT BRINGUP_VERSION)
+    message(FATAL_ERROR "BRINGUP_VERSION is required (bring-up firmware version), e.g. -DBRINGUP_VERSION=1.0.0")
+endif()
+
+parse_semver(FW_VERSION "${FW_VERSION}")
+parse_semver(BRINGUP_VERSION "${BRINGUP_VERSION}")
+
+set(GENERATED_DIR ${CMAKE_BINARY_DIR}/generated)
+configure_file(
+    ${PRJ_ROOT}/CM7/Core/Configuration/version.h.in
+    ${GENERATED_DIR}/version.h
+    @ONLY)
+
 set(CPU_PARAMETERS
     -mcpu=cortex-m7
     -mfpu=fpv5-d16
@@ -37,6 +62,7 @@ add_compile_definitions(
     $<$<CONFIG:Debug>:DEBUG>)
 
 set(INCLUDE_DIRS
+    ${GENERATED_DIR}
     ${PRJ_ROOT}/CM7/Core/Application/Inc
     ${PRJ_ROOT}/CM7/Core/Configuration
     ${PRJ_ROOT}/CM7/Core/HAL/BQ25150
@@ -67,6 +93,7 @@ set(INCLUDE_DIRS
     ${PRJ_ROOT}/CM7/Core/Middlewares/Services/EezDib
     ${PRJ_ROOT}/CM7/Core/Middlewares/Services/FSystem
     ${PRJ_ROOT}/CM7/Core/Middlewares/Services/FSystem/littlefs
+    ${PRJ_ROOT}/CM7/Core/Middlewares/Services/System/Bringup
     ${PRJ_ROOT}/Drivers/STM32H7xx_HAL_Driver/Inc
     ${PRJ_ROOT}/Drivers/STM32H7xx_HAL_Driver/Inc/Legacy
     ${PRJ_ROOT}/Drivers/CMSIS/Device/ST/STM32H7xx/Include
@@ -93,28 +120,35 @@ list(REMOVE_ITEM APP_SOURCES
 
 set(STARTUP_SOURCE ${PRJ_ROOT}/CM7/Core/Startup/startup_stm32h755zitx.s)
 
-add_executable(${CMAKE_PROJECT_NAME} ${APP_SOURCES} ${STARTUP_SOURCE})
+function(add_fw_image TARGET_NAME BRINGUP_ENABLE)
+    add_executable(${TARGET_NAME} ${APP_SOURCES} ${STARTUP_SOURCE})
 
-target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${INCLUDE_DIRS})
+    target_include_directories(${TARGET_NAME} PRIVATE ${INCLUDE_DIRS})
 
-target_link_options(${CMAKE_PROJECT_NAME} PRIVATE
-    ${CPU_PARAMETERS}
-    -T${LINKER_SCRIPT}
-    --specs=nano.specs
-    --specs=nosys.specs
-    -u_printf_float
-    -u_scanf_float
-    -Wl,--gc-sections
-    -Wl,--start-group -lc -lm -Wl,--end-group
-    -Wl,--print-memory-usage
-    -Wl,-Map=${CMAKE_PROJECT_NAME}.map)
+    target_compile_definitions(${TARGET_NAME} PRIVATE CONF_BRINGUP_ENABLE=${BRINGUP_ENABLE})
 
-set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES
-    LINK_DEPENDS ${LINKER_SCRIPT})
+    target_link_options(${TARGET_NAME} PRIVATE
+        ${CPU_PARAMETERS}
+        -T${LINKER_SCRIPT}
+        --specs=nano.specs
+        --specs=nosys.specs
+        -u_printf_float
+        -u_scanf_float
+        -Wl,--gc-sections
+        -Wl,--start-group -lc -lm -Wl,--end-group
+        -Wl,--print-memory-usage
+        -Wl,-Map=${TARGET_NAME}.map)
 
-add_custom_command(TARGET ${CMAKE_PROJECT_NAME} POST_BUILD
-    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:${CMAKE_PROJECT_NAME}>)
+    set_target_properties(${TARGET_NAME} PROPERTIES
+        LINK_DEPENDS ${LINKER_SCRIPT})
 
-add_custom_command(TARGET ${CMAKE_PROJECT_NAME} POST_BUILD
-    COMMAND ${CMAKE_OBJCOPY} -O ihex   $<TARGET_FILE:${CMAKE_PROJECT_NAME}> ${CMAKE_PROJECT_NAME}.hex
-    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${CMAKE_PROJECT_NAME}> ${CMAKE_PROJECT_NAME}.bin)
+    add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+        COMMAND ${CMAKE_SIZE} $<TARGET_FILE:${TARGET_NAME}>)
+
+    add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+        COMMAND ${CMAKE_OBJCOPY} -O ihex   $<TARGET_FILE:${TARGET_NAME}> ${TARGET_NAME}.hex
+        COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${TARGET_NAME}> ${TARGET_NAME}.bin)
+endfunction()
+
+add_fw_image(ADFirmware_CM7         0)
+add_fw_image(ADFirmware_CM7_bringup 1)
