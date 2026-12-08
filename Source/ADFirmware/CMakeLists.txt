@@ -48,7 +48,7 @@ add_compile_options(
     -Wall
     -Wno-error=implicit-function-declaration
     -Wno-error=incompatible-pointer-types
-    -Wno-error=return-mismatch
+    $<$<VERSION_GREATER_EQUAL:$<C_COMPILER_VERSION>,14>:-Wno-error=return-mismatch>
     $<$<CONFIG:Debug>:-O0>
     $<$<CONFIG:Debug>:-g3>
     $<$<CONFIG:Release>:-Os>

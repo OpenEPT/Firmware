@@ -9,3 +9,4 @@ Firmware/ConfProject/.settings*
 *doxyOutput*
 Scripts/**/Output/
 Source/ADFirmware/build/
+Source/ADFirmware/CMakeUserPresets.json
