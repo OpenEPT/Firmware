@@ -1,0 +1,12 @@
+Firmware/ADFirmware/CM7/Debug/*
+Firmware/ADFirmware/CM4/Debug/*
+Firmware/ADFirmware/CM4/.settings*
+Firmware/ADFirmware/CM7/.settings*
+Firmware/ADFirmware/CM7/*.launch
+Firmware/ConfProject/CM7/Debug/*
+Firmware/ConfProject/CM4/Debug/*
+Firmware/ConfProject/.settings*
+*doxyOutput*
+Scripts/**/Output/
+Source/ADFirmware/build/
+Source/ADFirmware/CMakeUserPresets.json

@@ -1,0 +1,69 @@
+/**
+ ********************************************************************************
+ * @file	version.h
+ *
+ * @brief	Firmware version definition (generated from version.h.in by CMake).
+ * 			Single source of truth for the Energy Profiler Probe firmware and
+ * 			bring-up firmware versions. Both follow the MAJOR.MINOR.PATCH scheme
+ * 			and are independent of the host communication protocol version.
+ *
+ * @note	Do not edit directly. The version values are provided to CMake via
+ * 			the mandatory FW_VERSION and BRINGUP_VERSION arguments and substituted
+ * 			into this header at configure time.
+ *
+ * @author	Haris Turkmanovic
+ * @email	haris.turkmanovic@gmail.com
+ * @date	December 2026
+ ********************************************************************************
+ */
+#ifndef CORE_CONFIGURATION_VERSION_H_
+#define CORE_CONFIGURATION_VERSION_H_
+
+#include "globalConfig.h"
+/**
+ * @defgroup FW_VERSION_GROUP Firmware version
+ * @{
+ */
+/**
+ * @brief Energy Profiler Probe firmware version components (MAJOR.MINOR.PATCH)
+ */
+#define FW_VERSION_MAJOR			@FW_VERSION_MAJOR@
+#define FW_VERSION_MINOR			@FW_VERSION_MINOR@
+#define FW_VERSION_PATCH			@FW_VERSION_PATCH@
+
+/**
+ * @brief Bring-up firmware version components (MAJOR.MINOR.PATCH)
+ */
+#define BRINGUP_VERSION_MAJOR		@BRINGUP_VERSION_MAJOR@
+#define BRINGUP_VERSION_MINOR		@BRINGUP_VERSION_MINOR@
+#define BRINGUP_VERSION_PATCH		@BRINGUP_VERSION_PATCH@
+
+/**
+ * @brief Host communication protocol version
+ *
+ * 			Increment only when the control/stream message contract between the
+ * 			firmware and the host changes. Independent of the firmware version.
+ */
+#define FW_PROTOCOL_VERSION			1
+
+/**
+ * @brief Firmware versions as string literals (e.g. "2.5.0")
+ */
+#define FW_VERSION_STRING			"@FW_VERSION@"
+#define BRINGUP_VERSION_STRING		"@BRINGUP_VERSION@"
+
+/**
+ * @brief Version of the firmware image currently being built
+ *
+ * 			Resolves to the bring-up version in a bring-up build
+ * 			(CONF_BRINGUP_ENABLE == 1) and to the main firmware version otherwise.
+ */
+#if (CONF_BRINGUP_ENABLE == 1)
+#define FW_VERSION_ACTIVE_STRING	BRINGUP_VERSION_STRING
+#else
+#define FW_VERSION_ACTIVE_STRING	FW_VERSION_STRING
+#endif
+/**
+ * @}
+ */
+#endif /* CORE_CONFIGURATION_VERSION_H_ */
