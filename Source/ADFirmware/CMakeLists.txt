@@ -21,6 +21,9 @@ add_compile_options(
     -fdata-sections
     -fcommon
     -Wall
+    -Wno-error=implicit-function-declaration
+    -Wno-error=incompatible-pointer-types
+    -Wno-error=return-mismatch
     $<$<CONFIG:Debug>:-O0>
     $<$<CONFIG:Debug>:-g3>
     $<$<CONFIG:Release>:-Os>

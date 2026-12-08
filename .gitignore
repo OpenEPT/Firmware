@@ -8,3 +8,4 @@ Firmware/ConfProject/CM4/Debug/*
 Firmware/ConfProject/.settings*
 *doxyOutput*
 Scripts/**/Output/
+Source/ADFirmware/build/
