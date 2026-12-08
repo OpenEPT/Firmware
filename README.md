@@ -1,8 +1,6 @@
-[![Properties](Documentation/img/logo.png)](https://openept.net)
-
 OpenEPT is an open-source hardware and software platform designed to help engineers measure, analyze, and optimize energy consumption in battery-powered embedded systems. Unlike conventional power analyzers that offer limited functionality and rely on proprietary software, OpenEPT combines energy profiling, programmable load emulation, and battery characterization in a single, fully open-source ecosystem. Its open architecture allows developers to easily extend its capabilities, customize its functionality, and integrate it into automated testing and measurement workflows.
 
-Easy-to-use, low-cost, open-source solution that includes compatible hardware and software sets of tools. This comprehensive solution is designed to fulfill the need for firmware energy profiling, as well as State of Charge (SoC) and State of Health (SoH) algorithm evaluation for real LiPo battery-powered embedded devices.
+[![Properties](Documentation/img/logo.png)](https://openept.net)
 
 Official [youtube](https://www.youtube.com/playlist?list=PLTG-EoxvlLos_3Sex3R0yfDCwpDYyRSOo) channel 
 
@@ -21,11 +19,9 @@ Official [youtube](https://www.youtube.com/playlist?list=PLTG-EoxvlLos_3Sex3R0yf
 ---
 # Features
 
-The OpenEPT Energy Profiler Probe (EPP) combines high-speed energy measurement, programmable load control, hardware protection, and device configuration in a single open-source platform.
+The OpenEPT Energy Profiler Probe (EPP) combines high-speed energy measurement, programmable load control, hardware protection, and device configuration in a single open-source platform. The main connectors, controls, indicators, and test interfaces available on the Energy Profiler Probe are shown below.
 
-## Energy Profiler Probe
-
-![OpenEPT Energy Profiler Probe](Documentation/img/openept-front-view-powered-status-leds-lit.png)
+![OpenEPT Energy Profiler Probe](Documentation/img/board-frontview.png)
 
 * Simultaneous voltage and current sampling at up to 1 MSPS per channel (16-bit ADC)
 * Voltage: 0 to 5 V, 1 mV resolution
@@ -38,28 +34,6 @@ The OpenEPT Energy Profiler Probe (EPP) combines high-speed energy measurement, 
 * Ethernet with continuous streaming to the host
 * Dimensions: 200 x 100 x 30 mm (7.87 x 3.94 x 1.18 in)
 * Weight: 136 g (4.8 oz)
-
-Main features include:
-
-- Real-time voltage, current, and energy-consumption streaming
-- High-speed data acquisition up to **1 MSPS**
-- Programmable sampling period
-- Programmable load generation and custom current waveform creation
-- Programmable **overcurrent, undervoltage, and overvoltage protection thresholds**
-- Hardware-based protection detection and latching
-- Programmable current-sink control
-- On-board non-volatile memory for persistent device configuration
-- Dedicated interface for an external battery charger board
-- Ethernet interface for measurement streaming and device control
-- USB/UART interface for debugging and hardware bring-up
-- Dedicated test points for analog and digital signal verification
-- Visual indication of power rails, protection events, acquisition state, and system status
-- [Graphical User Interface](https://github.com/OpenEPT/GUI) for acquisition, visualization, statistics, calibration, and device configuration
-- Fully open-source hardware and firmware
-
-The main connectors, controls, indicators, and test interfaces available on the Energy Profiler Probe are shown below.
-
-![OpenEPT Energy Profiler Probe](Documentation/img/board-frontview.png)
 
 ### Connectors
 
