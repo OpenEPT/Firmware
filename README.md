@@ -1,5 +1,6 @@
-[![Properties](Documentation/img/logo_2.png)](https://openept.net)
-Easy-to-use, low-cost, open-source solution that includes compatible hardware and software sets of tools. This comprehensive solution is designed to fulfill the need for firmware energy profiling, as well as State of Charge (SoC) and State of Health (SoH) algorithm evaluation for real LiPo battery-powered embedded devices.
+OpenEPT is an open-source hardware and software platform designed to help engineers measure, analyze, and optimize energy consumption in battery-powered embedded systems. Unlike conventional power analyzers that offer limited functionality and rely on proprietary software, OpenEPT combines energy profiling, programmable load emulation, and battery characterization in a single, fully open-source ecosystem. Its open architecture allows developers to easily extend its capabilities, customize its functionality, and integrate it into automated testing and measurement workflows.
+
+[![Properties](Documentation/img/logo.png)](https://openept.net)
 
 Official [youtube](https://www.youtube.com/playlist?list=PLTG-EoxvlLos_3Sex3R0yfDCwpDYyRSOo) channel 
 
@@ -8,7 +9,8 @@ Official [youtube](https://www.youtube.com/playlist?list=PLTG-EoxvlLos_3Sex3R0yf
 ---
 # Content
 - [Features](#features)
-- [Building and Running the Energy Profiler Probe Firmware](#building-and-running-the-energy-profiler-probe-firmware)
+- [Repository Structure](#repository-structure)
+- [Import and build project](#import-and-build-project)
 - [Contributor guide](#contributor-guide)
 - [Documentation](#documentation)
 - [Acknowledgments](#acknowledgments)
@@ -17,29 +19,21 @@ Official [youtube](https://www.youtube.com/playlist?list=PLTG-EoxvlLos_3Sex3R0yf
 ---
 # Features
 
-The OpenEPT Energy Profiler Probe (EPP) combines high-speed energy measurement, programmable load control, hardware protection, and device configuration in a single open-source platform.
+The OpenEPT Energy Profiler Probe (EPP) combines high-speed energy measurement, programmable load control, hardware protection, and device configuration in a single open-source platform. The main connectors, controls, indicators, and test interfaces available on the Energy Profiler Probe are shown below.
 
-Main features include:
+![OpenEPT Energy Profiler Probe](Documentation/img/board-frontview.png)
 
-- Real-time voltage, current, and energy-consumption streaming
-- High-speed data acquisition up to **1 MSPS**
-- Programmable sampling period
-- Programmable load generation and custom current waveform creation
-- Programmable **overcurrent, undervoltage, and overvoltage protection thresholds**
-- Hardware-based protection detection and latching
-- Programmable current-sink control
-- On-board non-volatile memory for persistent device configuration
-- Dedicated interface for an external battery charger board
-- Ethernet interface for measurement streaming and device control
-- USB/UART interface for debugging and hardware bring-up
-- Dedicated test points for analog and digital signal verification
-- Visual indication of power rails, protection events, acquisition state, and system status
-- [Graphical User Interface](https://github.com/OpenEPT/GUI) for acquisition, visualization, statistics, calibration, and device configuration
-- Fully open-source hardware and firmware
-
-The main connectors, controls, indicators, and test interfaces available on the Energy Profiler Probe are shown below.
-
-![OpenEPT Energy Profiler Probe](Documentation/img/FrontSide_Info_NoBg.png)
+* Simultaneous voltage and current sampling at up to 1 MSPS per channel (16-bit ADC)
+* Voltage: 0 to 5 V, 1 mV resolution
+* Multiple current measurement ranges from 75 mA to 3 A
+* Firmware synchronization markers and automated energy consumption analysis
+* Programmable load: up to 5 A peak / 3 A average, 15 W continuous dissipation
+* Constant current, standard waveforms, or custom current profiles
+* Battery discharge mode with under/over-voltage cut-off
+* Reverse polarity, overcurrent, and programmable over/under-voltage protection
+* Ethernet with continuous streaming to the host
+* Dimensions: 200 x 100 x 30 mm (7.87 x 3.94 x 1.18 in)
+* Weight: 136 g (4.8 oz)
 
 ### Connectors
 
@@ -80,88 +74,147 @@ The board provides several hardware-selection jumpers that are useful during nor
 
 
 ---
-# Building and Running the Energy Profiler Probe Firmware
+# Repository Structure
 
-To successfully build and run the EPP firmware, **STM32CubeIDE** must be installed and properly configured with the required dependencies. The following steps guide you through the full setup process.
+The firmware for the Energy Profiler Probe lives under `Source/ADFirmware`. It is a dual-core STM32H7 project; the application firmware runs on the Cortex-M7 core (`CM7`). The part most relevant for development is `Source/ADFirmware/CM7/Core`, organized as follows:
 
-## Step 1: Download and Install STM32CubeIDE
+| Path | Description |
+|------|-------------|
+| `Application/Src` | Application entry point and top-level startup — system/service initialization and the main application flow. |
+| `Configuration` | **Application Configuration** — central, compile-time configuration of the whole firmware (see below). |
+| `Drivers/Platform` | Platform (MCU peripheral) driver layer — hardware abstraction for GPIO, analog input (ADC), analog output (DAC), timers, UART, etc. |
+| `HAL` | STMicroelectronics STM32H7 HAL layer. |
+| `Middlewares/Services` | Firmware services that implement the device functionality (see below). |
+| `Startup` | Startup code (reset handler, vector table, C runtime initialization). |
 
-The latest version of STM32CubeIDE should be downloaded from [this link](https://www.st.com/en/development-tools/stm32cubeide.html).
+## Application Configuration (`Core/Configuration`)
 
-After downloading, install STM32CubeIDE on your machine by following the standard installation instructions provided by STMicroelectronics.
+This folder holds the central configuration headers included across the firmware. It is the first place to look when tuning the build:
 
-## Step 2: Clone the Project from the Official GitHub Repository
+| File | Description |
+|------|-------------|
+| `globalConfig.h` | Main application configuration. Every service and driver is enabled/disabled and parametrized here through `CONF_<MODULE>_*` macros — e.g. enabling a service, task priorities and stack sizes, TCP/UDP ports, buffer sizes and counts, and default protection thresholds. |
+| `FreeRTOSConfig.h` | FreeRTOS kernel configuration (heap, scheduler, hooks). |
+| `lwipopts.h` | lwIP TCP/IP stack options (memory, enabled protocols, keepalive). |
+| `stm32h7xx_hal_conf.h` | STM32 HAL module selection and configuration. |
+| `main.h` | Common board/pin definitions shared across the project. |
 
-There are two main methods for downloading the project from the official GitHub repository:
+## Services (`Core/Middlewares/Services`)
 
-- **Method 1:** Using a Git console, such as **Git Bash**, to clone the repository directly via the command line.
-- **Method 2:** Navigate to the repository's GitHub page, click the green **Code** button, and select **Download ZIP**. This will download the project files as a compressed archive.
+Each service encapsulates one area of device functionality and typically runs as its own FreeRTOS task:
 
-![Download project as ZIP](Documentation/img/DownloadCode.PNG)
+| Service | Description |
+|---------|-------------|
+| `System` | System supervision, RGB status indication, link-status indication, error reporting, device name. |
+| `Control` | TCP control link and command dispatch, plus status links to the host. |
+| `Network` | Ethernet / lwIP bring-up and PHY link monitoring. |
+| `SamplesStream` | High-speed sample streaming to the host over UDP. |
+| `Load` | Programmable load / current-sink and DAC control. |
+| `DPControl` | Discharge-profile control and hardware protection (under/over-voltage, over-current) monitoring. |
+| `Configuration` | Persistent run-time parameters stored in on-board non-volatile memory. |
+| `ED` | Energy Debugger — firmware-synchronized energy points. |
+| `Charger` | Interface to the external charger board. |
+| `FSystem` | File-system abstraction (littlefs). |
+| `Logging` | Debug logging over UART. |
+| `EezDib` | EEZ DIB integration. |
 
-## Step 3: Import the Project
+> **Note:** distinguish the **Application Configuration** (`Core/Configuration`, compile-time, mainly `globalConfig.h`) from the **Configuration service** (`Core/Middlewares/Services/Configuration`, run-time parameters persisted in non-volatile memory).
 
-1. Launch STM32CubeIDE and configure the workspace path.
-2. Navigate to **File → Open Projects from File System** (1 and 2 on the figure bellow).
+---
+# Import and build project
 
-![Import 1](Documentation/img/Import_1.PNG)
+The EPP firmware uses a **CMake** build system together with the **GNU Arm Embedded** toolchain (`arm-none-eabi-gcc`). The CMake project is located in `Source/ADFirmware` and can be built either directly from the command line or by importing it into STM32CubeIDE. Both approaches produce the same output.
 
-When the **Import Project from File System or Archive** window opens, specify the directory where the project is located (in this case, `Source/ADFirmware`).  
-To do so, click the **Directory** button (1 in Figure bellow).
+A single build configuration produces **two firmware images**:
 
-![Import 2](Documentation/img/Import_2.PNG)
+| Target | `CONF_BRINGUP_ENABLE` | Purpose |
+|--------|:---------------------:|---------|
+| `ADFirmware_CM7` | `0` | Main Energy Profiler Probe firmware |
+| `ADFirmware_CM7_bringup` | `1` | Hardware bring-up / production-test firmware |
 
-After clicking **Directory**, the **Browse for Folder** window appears (see Figure bellow).  
-Navigate to the `Source/ADFirmware` directory, select it (1 in FIgure bellow), and click **Select Folder** (2 in FIgure bellow).
+The main firmware version (`FW_VERSION`) and the bring-up firmware version (`BRINGUP_VERSION`) are **mandatory** build parameters. They are supplied by the CMake presets (and can be overridden on the command line) and are propagated into the generated `version.h` header.
 
-![Browse](Documentation/img/Browse.PNG)
+## Build from binary
 
-If the project is successfully detected, the window (Figure bellow) will update to show the discovered project (as in Figure bellow).  
-To finalize the import, click the **Finish** button (1 in Figure bellow).
+### Prerequisites
 
-![Import 3](Documentation/img/Import_3.PNG)
+| Tool | Version | Notes |
+|------|---------|-------|
+| CMake | ≥ 3.22 | |
+| GNU Arm Embedded (`arm-none-eabi-gcc`) | **≥ 13** (14.x recommended) | GCC ≤ 12 is not supported. The toolchain bundled with STM32CubeIDE works. |
+| GNU Make *(default)* or Ninja | — | Build driver; `make` is preinstalled on most Linux systems. |
 
-Once the project is imported, it will be visible in the **Project Explorer** panel (see Figure bellow).
+The `arm-none-eabi-gcc` toolchain must be on your `PATH`. If you use the copy bundled with STM32CubeIDE, it is located under:
 
-![Project Explorer](Documentation/img/ProjectExplorer.PNG)
+```
+<STM32CubeIDE>/plugins/com.st.stm32cube.ide.mcu.externaltools.gnu-tools-for-stm32.<version>/tools/bin
+```
 
-## Step 4: Configure the Global Path
+### Configure and build
 
-The `PROJECT_PATH` variable serves as a reference for many relative include paths in the project. Instead of hardcoding absolute paths, the source files and build configurations use this variable to dynamically resolve header and source file locations, improving portability and maintainability.
+From the firmware root (`Source/ADFirmware`):
 
-To define `PROJECT_PATH`:
+```bash
+cmake --preset Debug          # or: cmake --preset Release
+cmake --build --preset Debug
+```
 
-1. Right-click on the project named **ADFirmware_CM7** in the Project Explorer and select **Properties**.
-2. Navigate to **C/C++ Build → Build Variables** (see Figure bellow).
+The presets use the `Unix Makefiles` generator and build in parallel. To build a single image, or to override the versions:
 
-![Properties](Documentation/img/Properties.PNG)
+```bash
+# Build only one image
+cmake --build --preset Debug --target ADFirmware_CM7
+cmake --build --preset Debug --target ADFirmware_CM7_bringup
 
-3. Locate the variable `PROJECT_PATH`. Double-click it to open the **Edit Existing Build Variable** dialog (1 in Figure bellow).
-4. Click **Browse** (step 1 in Figure bellow), navigate to the `Source/ADFirmware` directory, select it, and click **OK**.
+# Override versions (e.g. for a release build)
+cmake --preset Release -DFW_VERSION=2.6.0 -DBRINGUP_VERSION=1.0.0
+cmake --build --preset Release
+```
 
-![Path](Documentation/img/Path.PNG)
+> The default firmware and bring-up versions are configured in `Source/ADFirmware/CMakePresets.json`.
 
-After clicking **OK**, return to the **Properties** window and click **Apply and Close** to finalize the change.
+### Output files
 
-If the path is set correctly, the include paths under **ADFirmware_CM7 → Includes** will update automatically.  
-The folder icon will change from a transparent folder with a yellow warning triangle to a solid blue folder, indicating successful path resolution.
+After a successful build, the artifacts are placed in `Source/ADFirmware/build/<Debug|Release>/`:
 
-## Step 5: Build, Run, and Start the First Debug Session
+| File | Description |
+|------|-------------|
+| `ADFirmware_CM7.elf` / `.bin` / `.hex` / `.map` | Main firmware image |
+| `ADFirmware_CM7_bringup.elf` / `.bin` / `.hex` / `.map` | Bring-up firmware image |
+| `generated/version.h` | Auto-generated version header (resolved `FW_VERSION` / `BRINGUP_VERSION`) |
 
-Once the project is fully configured:
+## Import and build inside STM32CubeIDE
 
-1. In the Project Explorer, right-click on **ADFirmware_CM7**.
-2. It is recommended to perform a **Clean Project** first to remove any previously generated files.
-3. After cleaning, right-click again and select **Build Project**. This will compile the project using the defined settings and paths.
+STM32CubeIDE (2.x or newer, providing the native **STM32 CMake Project** importer) can build the project directly. It bundles a compatible CMake, build driver, and `arm-none-eabi-gcc`, so no additional tools are required.
 
-If the build is successful, the binary file `ADFirmware_CM7.elf` will appear under **ADFirmware_CM7 → Binaries**.
+### Step 1: Install STM32CubeIDE
 
-To run and start debugging:
+Download the latest version from [this link](https://www.st.com/en/development-tools/stm32cubeide.html) and install it following the standard STMicroelectronics instructions.
 
-1. Click on the **bug** icon in the toolbar (step 2 in Figure 5.11).
-2. This will start the first debug session, allowing you to flash the firmware onto the target board and begin testing.
+### Step 2: Get the sources
 
-![Debug](Documentation/img/Debug.PNG)
+Clone the repository, or download it as a ZIP archive using the green **Code** button on the GitHub page.
+
+![Download project as ZIP](Documentation/img/download-code.png)
+
+### Step 3: Import the CMake project
+
+1. In STM32CubeIDE, open **File → Import…**.
+2. Select **STM32 Project → STM32 CMake Project**, then click **Next**.
+3. For the project location, browse to **`Source/ADFirmware`** (the folder that contains `CMakeLists.txt` and `CMakePresets.json`).
+4. Select the **Debug** (or **Release**) preset and finish the wizard.
+
+### Step 4: Build
+
+Right-click the imported project and choose **Build Project** (or use the hammer icon). STM32CubeIDE builds **both** targets using its bundled toolchain.
+
+The resulting `.elf`, `.bin`, and `.hex` files appear under `build/Debug/` (or `build/Release/`).
+
+> To build in parallel, enable **Project → Properties → C/C++ Build → Behavior → Enable parallel build**.
+
+### Step 5: Run and debug
+
+Create an **STM32 C/C++ Application** debug configuration, set the **C/C++ Application** field to the desired image (`build/Debug/ADFirmware_CM7.elf` or `ADFirmware_CM7_bringup.elf`), select your ST-LINK, and start the session to flash and debug the board.
 
 ---
 # Contributor guide
@@ -172,7 +225,7 @@ To start contributing, fork the main repository to your own GitHub account:
 
 1. Navigate to the repository you want to contribute to.
 2. Click the **Fork** button in the upper-right corner. *(This is an example for `OpenEPT/FEPLib` repo.)*
-![Fork](Documentation/img/Fork.png)
+![Fork](Documentation/img/fork.png)
 3. This will create a copy of the repository under your GitHub account.
 
 ## Step 2: Clone the Forked Repository
@@ -226,7 +279,7 @@ git push origin <branch-name>
 1. Navigate to your forked repository on GitHub.
 2. Switch to the branch you just pushed.
 3. Click the **Compare & pull request** button.
-![PullRequest](Documentation/img/PullRequest.png)
+![PullRequest](Documentation/img/pull-request.png)
 4. Ensure the base repository is set to the main/master repository and the base branch is `main
 5. Provide a descriptive title and detailed description for your pull request.
 6. Add appropriate reviewers

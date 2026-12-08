@@ -1,0 +1,88 @@
+name: Firmware CI
+
+on:
+  push:
+  pull_request:
+  release:
+    types: [published]
+
+env:
+  FW_DIR: Source/ADFirmware
+  ARM_GCC_RELEASE: '14.2.Rel1'
+
+jobs:
+  build:
+    name: Build (Debug)
+    if: github.event_name != 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install arm-none-eabi-gcc
+        uses: carlosperate/arm-none-eabi-gcc-action@v1
+        with:
+          release: ${{ env.ARM_GCC_RELEASE }}
+
+      - name: Configure and build both images
+        working-directory: ${{ env.FW_DIR }}
+        run: |
+          cmake --preset Debug
+          cmake --build --preset Debug
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-debug
+          path: |
+            ${{ env.FW_DIR }}/build/Debug/ADFirmware_CM7.elf
+            ${{ env.FW_DIR }}/build/Debug/ADFirmware_CM7.bin
+            ${{ env.FW_DIR }}/build/Debug/ADFirmware_CM7_bringup.elf
+            ${{ env.FW_DIR }}/build/Debug/ADFirmware_CM7_bringup.bin
+
+  release:
+    name: Release binaries
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install arm-none-eabi-gcc
+        uses: carlosperate/arm-none-eabi-gcc-action@v1
+        with:
+          release: ${{ env.ARM_GCC_RELEASE }}
+
+      - name: Derive firmware version from release tag
+        id: ver
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          FW_VERSION="$(echo "$TAG" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+          if [ -z "$FW_VERSION" ]; then
+            echo "::error::Release tag '$TAG' does not contain a MAJOR.MINOR.PATCH version"
+            exit 1
+          fi
+          echo "fw_version=$FW_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Configure and build both images (Release)
+        working-directory: ${{ env.FW_DIR }}
+        run: |
+          cmake --preset Release -DFW_VERSION=${{ steps.ver.outputs.fw_version }}
+          cmake --build --preset Release
+
+      - name: Package release binaries
+        working-directory: ${{ env.FW_DIR }}/build/Release
+        run: |
+          FW="$(grep -oE 'FW_VERSION_STRING[^"]+"[0-9.]+"' generated/version.h | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
+          BRINGUP="$(grep -oE 'BRINGUP_VERSION_STRING[^"]+"[0-9.]+"' generated/version.h | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
+          mkdir -p dist
+          cp ADFirmware_CM7.elf          "dist/EPP_Firmware_${FW}.elf"
+          cp ADFirmware_CM7.bin          "dist/EPP_Firmware_${FW}.bin"
+          cp ADFirmware_CM7_bringup.elf  "dist/EPP_Bringup_${BRINGUP}.elf"
+          cp ADFirmware_CM7_bringup.bin  "dist/EPP_Bringup_${BRINGUP}.bin"
+          ls -la dist
+
+      - name: Attach binaries to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.FW_DIR }}/build/Release/dist/*

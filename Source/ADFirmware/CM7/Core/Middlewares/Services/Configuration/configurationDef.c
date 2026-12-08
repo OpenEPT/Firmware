@@ -16,6 +16,7 @@
 #include "configuration.h"
 #include "globalConfig.h"
 #include "configurationDef.h"
+#include "version.h"
 
 /**
  * @brief Helper macro used for converting macro values to strings
@@ -56,7 +57,7 @@ static configuration_param_t prvCONFIGURATION_DEFAULTS[] =
 		},
 		{
 			.name = "FW_VERSION",
-			.value = "2.5.0",
+			.value = FW_VERSION_STRING,
 			.type = CONFIGURATION_PARAM_TYPE_STRING,
 			.readOnly = 0,
 			.defaultValue = 1,

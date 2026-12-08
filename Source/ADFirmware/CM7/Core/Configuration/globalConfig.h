@@ -142,7 +142,9 @@
  * @defgroup GLOBALCONFIG_BRINGUP_CONFIG Bringup code configuration
  * @{
  */
-#define CONF_BRINGUP_ENABLE                       0
+#ifndef CONF_BRINGUP_ENABLE
+#define CONF_BRINGUP_ENABLE                       0       /*!< Default when not overridden by the build system */
+#endif
 #define CONF_BRINGUP_CHECK_ENABLE                 1       /*!< Enable/disable hardware bring-up task */
 #define CONF_BRINGUP_TASK_NAME                    "BringUp"
 #define CONF_BRINGUP_TASK_PRIO                    6
