@@ -1,0 +1,4 @@
+# Code owners for OpenEPT Firmware.
+# Members of this team are automatically requested to review every pull
+# request, and (with the master ruleset) a code owner must approve it.
+* @OpenEPT/software-team
