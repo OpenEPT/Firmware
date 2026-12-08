@@ -1,4 +1,7 @@
-[![Properties](Documentation/img/logo_2.png)](https://openept.net)
+[![Properties](Documentation/img/logo.png)](https://openept.net)
+
+OpenEPT is an open-source hardware and software platform designed to help engineers measure, analyze, and optimize energy consumption in battery-powered embedded systems. Unlike conventional power analyzers that offer limited functionality and rely on proprietary software, OpenEPT combines energy profiling, programmable load emulation, and battery characterization in a single, fully open-source ecosystem. Its open architecture allows developers to easily extend its capabilities, customize its functionality, and integrate it into automated testing and measurement workflows.
+
 Easy-to-use, low-cost, open-source solution that includes compatible hardware and software sets of tools. This comprehensive solution is designed to fulfill the need for firmware energy profiling, as well as State of Charge (SoC) and State of Health (SoH) algorithm evaluation for real LiPo battery-powered embedded devices.
 
 Official [youtube](https://www.youtube.com/playlist?list=PLTG-EoxvlLos_3Sex3R0yfDCwpDYyRSOo) channel 
@@ -8,6 +11,7 @@ Official [youtube](https://www.youtube.com/playlist?list=PLTG-EoxvlLos_3Sex3R0yf
 ---
 # Content
 - [Features](#features)
+- [Repository Structure](#repository-structure)
 - [Building and Running the Energy Profiler Probe Firmware](#building-and-running-the-energy-profiler-probe-firmware)
 - [Contributor guide](#contributor-guide)
 - [Documentation](#documentation)
@@ -18,6 +22,22 @@ Official [youtube](https://www.youtube.com/playlist?list=PLTG-EoxvlLos_3Sex3R0yf
 # Features
 
 The OpenEPT Energy Profiler Probe (EPP) combines high-speed energy measurement, programmable load control, hardware protection, and device configuration in a single open-source platform.
+
+## Energy Profiler Probe
+
+![OpenEPT Energy Profiler Probe](Documentation/img/openept-front-view-powered-status-leds-lit.png)
+
+* Simultaneous voltage and current sampling at up to 1 MSPS per channel (16-bit ADC)
+* Voltage: 0 to 5 V, 1 mV resolution
+* Multiple current measurement ranges from 75 mA to 3 A
+* Firmware synchronization markers and automated energy consumption analysis
+* Programmable load: up to 5 A peak / 3 A average, 15 W continuous dissipation
+* Constant current, standard waveforms, or custom current profiles
+* Battery discharge mode with under/over-voltage cut-off
+* Reverse polarity, overcurrent, and programmable over/under-voltage protection
+* Ethernet with continuous streaming to the host
+* Dimensions: 200 x 100 x 30 mm (7.87 x 3.94 x 1.18 in)
+* Weight: 136 g (4.8 oz)
 
 Main features include:
 
@@ -39,7 +59,7 @@ Main features include:
 
 The main connectors, controls, indicators, and test interfaces available on the Energy Profiler Probe are shown below.
 
-![OpenEPT Energy Profiler Probe](Documentation/img/FrontSide_Info_NoBg.png)
+![OpenEPT Energy Profiler Probe](Documentation/img/board-frontview.png)
 
 ### Connectors
 
@@ -80,6 +100,53 @@ The board provides several hardware-selection jumpers that are useful during nor
 
 
 ---
+# Repository Structure
+
+The firmware for the Energy Profiler Probe lives under `Source/ADFirmware`. It is a dual-core STM32H7 project; the application firmware runs on the Cortex-M7 core (`CM7`). The part most relevant for development is `Source/ADFirmware/CM7/Core`, organized as follows:
+
+| Path | Description |
+|------|-------------|
+| `Application/Src` | Application entry point and top-level startup — system/service initialization and the main application flow. |
+| `Configuration` | **Application Configuration** — central, compile-time configuration of the whole firmware (see below). |
+| `Drivers/Platform` | Platform (MCU peripheral) driver layer — hardware abstraction for GPIO, analog input (ADC), analog output (DAC), timers, UART, etc. |
+| `HAL` | STMicroelectronics STM32H7 HAL layer. |
+| `Middlewares/Services` | Firmware services that implement the device functionality (see below). |
+| `Startup` | Startup code (reset handler, vector table, C runtime initialization). |
+
+## Application Configuration (`Core/Configuration`)
+
+This folder holds the central configuration headers included across the firmware. It is the first place to look when tuning the build:
+
+| File | Description |
+|------|-------------|
+| `globalConfig.h` | Main application configuration. Every service and driver is enabled/disabled and parametrized here through `CONF_<MODULE>_*` macros — e.g. enabling a service, task priorities and stack sizes, TCP/UDP ports, buffer sizes and counts, and default protection thresholds. |
+| `FreeRTOSConfig.h` | FreeRTOS kernel configuration (heap, scheduler, hooks). |
+| `lwipopts.h` | lwIP TCP/IP stack options (memory, enabled protocols, keepalive). |
+| `stm32h7xx_hal_conf.h` | STM32 HAL module selection and configuration. |
+| `main.h` | Common board/pin definitions shared across the project. |
+
+## Services (`Core/Middlewares/Services`)
+
+Each service encapsulates one area of device functionality and typically runs as its own FreeRTOS task:
+
+| Service | Description |
+|---------|-------------|
+| `System` | System supervision, RGB status indication, link-status indication, error reporting, device name. |
+| `Control` | TCP control link and command dispatch, plus status links to the host. |
+| `Network` | Ethernet / lwIP bring-up and PHY link monitoring. |
+| `SamplesStream` | High-speed sample streaming to the host over UDP. |
+| `Load` | Programmable load / current-sink and DAC control. |
+| `DPControl` | Discharge-profile control and hardware protection (under/over-voltage, over-current) monitoring. |
+| `Configuration` | Persistent run-time parameters stored in on-board non-volatile memory. |
+| `ED` | Energy Debugger — firmware-synchronized energy points. |
+| `Charger` | Interface to the external charger board. |
+| `FSystem` | File-system abstraction (littlefs). |
+| `Logging` | Debug logging over UART. |
+| `EezDib` | EEZ DIB integration. |
+
+> **Note:** distinguish the **Application Configuration** (`Core/Configuration`, compile-time, mainly `globalConfig.h`) from the **Configuration service** (`Core/Middlewares/Services/Configuration`, run-time parameters persisted in non-volatile memory).
+
+---
 # Building and Running the Energy Profiler Probe Firmware
 
 To successfully build and run the EPP firmware, **STM32CubeIDE** must be installed and properly configured with the required dependencies. The following steps guide you through the full setup process.
@@ -97,33 +164,33 @@ There are two main methods for downloading the project from the official GitHub 
 - **Method 1:** Using a Git console, such as **Git Bash**, to clone the repository directly via the command line.
 - **Method 2:** Navigate to the repository's GitHub page, click the green **Code** button, and select **Download ZIP**. This will download the project files as a compressed archive.
 
-![Download project as ZIP](Documentation/img/DownloadCode.PNG)
+![Download project as ZIP](Documentation/img/download-code.png)
 
 ## Step 3: Import the Project
 
 1. Launch STM32CubeIDE and configure the workspace path.
 2. Navigate to **File → Open Projects from File System** (1 and 2 on the figure bellow).
 
-![Import 1](Documentation/img/Import_1.PNG)
+![Import 1](Documentation/img/import-1.png)
 
 When the **Import Project from File System or Archive** window opens, specify the directory where the project is located (in this case, `Source/ADFirmware`).  
 To do so, click the **Directory** button (1 in Figure bellow).
 
-![Import 2](Documentation/img/Import_2.PNG)
+![Import 2](Documentation/img/import-2.png)
 
 After clicking **Directory**, the **Browse for Folder** window appears (see Figure bellow).  
 Navigate to the `Source/ADFirmware` directory, select it (1 in FIgure bellow), and click **Select Folder** (2 in FIgure bellow).
 
-![Browse](Documentation/img/Browse.PNG)
+![Browse](Documentation/img/browse.png)
 
 If the project is successfully detected, the window (Figure bellow) will update to show the discovered project (as in Figure bellow).  
 To finalize the import, click the **Finish** button (1 in Figure bellow).
 
-![Import 3](Documentation/img/Import_3.PNG)
+![Import 3](Documentation/img/import-3.png)
 
 Once the project is imported, it will be visible in the **Project Explorer** panel (see Figure bellow).
 
-![Project Explorer](Documentation/img/ProjectExplorer.PNG)
+![Project Explorer](Documentation/img/project-explorer.png)
 
 ## Step 4: Configure the Global Path
 
@@ -134,12 +201,12 @@ To define `PROJECT_PATH`:
 1. Right-click on the project named **ADFirmware_CM7** in the Project Explorer and select **Properties**.
 2. Navigate to **C/C++ Build → Build Variables** (see Figure bellow).
 
-![Properties](Documentation/img/Properties.PNG)
+![Properties](Documentation/img/properties.png)
 
 3. Locate the variable `PROJECT_PATH`. Double-click it to open the **Edit Existing Build Variable** dialog (1 in Figure bellow).
 4. Click **Browse** (step 1 in Figure bellow), navigate to the `Source/ADFirmware` directory, select it, and click **OK**.
 
-![Path](Documentation/img/Path.PNG)
+![Path](Documentation/img/path.png)
 
 After clicking **OK**, return to the **Properties** window and click **Apply and Close** to finalize the change.
 
@@ -161,7 +228,7 @@ To run and start debugging:
 1. Click on the **bug** icon in the toolbar (step 2 in Figure 5.11).
 2. This will start the first debug session, allowing you to flash the firmware onto the target board and begin testing.
 
-![Debug](Documentation/img/Debug.PNG)
+![Debug](Documentation/img/debug.png)
 
 ---
 # Contributor guide
@@ -172,7 +239,7 @@ To start contributing, fork the main repository to your own GitHub account:
 
 1. Navigate to the repository you want to contribute to.
 2. Click the **Fork** button in the upper-right corner. *(This is an example for `OpenEPT/FEPLib` repo.)*
-![Fork](Documentation/img/Fork.png)
+![Fork](Documentation/img/fork.png)
 3. This will create a copy of the repository under your GitHub account.
 
 ## Step 2: Clone the Forked Repository
@@ -226,7 +293,7 @@ git push origin <branch-name>
 1. Navigate to your forked repository on GitHub.
 2. Switch to the branch you just pushed.
 3. Click the **Compare & pull request** button.
-![PullRequest](Documentation/img/PullRequest.png)
+![PullRequest](Documentation/img/pull-request.png)
 4. Ensure the base repository is set to the main/master repository and the base branch is `main
 5. Provide a descriptive title and detailed description for your pull request.
 6. Add appropriate reviewers
